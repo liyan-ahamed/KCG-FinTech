@@ -114,12 +114,17 @@ def bank_txn(session, org_id, user_id, amount, booked, status="unmatched", imp=N
     row = BankTransaction(organization_id=org_id, import_id=imp.id, fingerprint=uuid4().hex,
                           booked_at=booked, amount_paise=amount, reference="NEFT",
                           status=status)
+    # Phase 5 adds direction and classification columns that must agree with the sign.
+    if hasattr(BankTransaction, "direction"):
+        row.direction = "credit" if amount > 0 else "debit"
+    if hasattr(BankTransaction, "classification") and amount < 0:
+        row.classification = "debit"
     session.add(row)
     session.flush()
     return row
 
 
-def ledger(session, org_id, amount, source_type="cash_sale", source_id=None):
+def ledger(session, org_id, amount, source_type="cash_payment", source_id=None):
     row = CashLedgerEntry(organization_id=org_id, amount_paise=amount, source_type=source_type,
                           source_id=source_id or uuid4(), description=source_type)
     session.add(row)

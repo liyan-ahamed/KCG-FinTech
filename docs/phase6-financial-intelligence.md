@@ -211,3 +211,14 @@ changes would improve accuracy without changing Phase 6's API:
   are merged and this is surfaced from `cash_deposits`, it is missing from both positions.
 - Razorpay funds are excluded from the unsettled figure through `payments.settlement_status`.
   Phase 5 sets this when it links a settlement credit.
+
+## Verified merge with Phase 5
+
+A trial merge with Phase 5 (`claude/wizardly-heisenberg-73wc7v` @ 6a56609) was checked.
+`ruff` is clean, `alembic check` finds no changes, and all 234 tests pass. The merge needs:
+
+- **`app/api/v1/__init__.py`:** keep both import lists and both router loops.
+- **`app/models/__init__.py`:** take the Phase 5 version, then add `CashBalanceSnapshot` to the
+  import and to `__all__`.
+- **`docs/openapi.json`:** regenerate with `python -m scripts.export_openapi`.
+- **A no-op Alembic merge revision:** `down_revision = ('c5e2a7b91f40', 'b6f1c0de6a01')`.
