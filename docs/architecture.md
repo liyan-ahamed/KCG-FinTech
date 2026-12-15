@@ -10,4 +10,49 @@ CashBridge is a modular monolith: the stateless FastAPI process can scale horizo
 4. Workers use bounded retries with exponential backoff and jitter. Record attempts, failures and a dead-letter state in PostgreSQL. Controlled, audited replay must reuse the same event identity.
 5. Make processing idempotent with database constraints and transactionally recorded outcomes. Update related payment and invoice records atomically in one transaction. Serialize competing operations and apply provider version/time/state transition rules so out-of-order events cannot undo newer state; reconcile ambiguous events against the provider.
 
-No webhook endpoint, event table, outbox dispatcher or payment processing exists yet. Add and review migrations and tests before enabling this design.
+The event and outbox tables now exist. The endpoint and dispatcher remain planned.
+
+## Phase 1 entity relationships
+
+```mermaid
+erDiagram
+  organizations ||--o{ organization_memberships : has
+  users ||--o{ organization_memberships : joins
+  organizations ||--o{ customers : owns
+  organizations ||--o{ suppliers : owns
+  customers ||--o{ invoices : billed
+  invoices ||--o{ invoice_items : contains
+  invoices ||--o{ financial_adjustments : adjusts
+  invoices ||--o{ payment_allocations : receives
+  payments ||--o{ payment_allocations : funds
+  invoices ||--o{ disputes : concerns
+  disputes ||--o{ dispute_messages : contains
+  disputes ||--o{ document_requests : requests
+  invoices ||--o{ payment_agreements : negotiates
+  payment_agreements ||--o{ instalment_schedules : schedules
+  bank_statement_imports ||--o{ bank_transactions : contains
+  bank_transactions ||--o{ reconciliation_recommendations : suggests
+  bank_transactions ||--o{ reconciliation_decisions : records
+  suppliers ||--o{ financial_obligations : owed
+  financing_requests ||--o{ simulated_financing_offers : returns
+```
+
+Every business record has `organization_id`; composite foreign keys guard the main invoice, payment, dispute and reconciliation paths. User membership must also be checked in service and API queries. This is application-level tenant isolation, not PostgreSQL row-level security. Portal and refresh tokens store hashes only. All monetary columns contain integer INR paise; balances are derived from invoice total, active allocations and approved adjustments. Corrections retain prior rows through reversed allocations, adjustment states and reconciliation decisions. Audit logs record actors and before/after states.
+
+## Workflow rules
+
+| Workflow | Authorized actor and transitions | Records and balance effect |
+|---|---|---|
+| Invoice | Staff creates draft; staff/admin issues after item total validation; admin voids only after financial review. `draft → issued → void` (draft may void). | Invoice and items. Issuance sets `issued_at`; no balance is stored. Void must not silently erase allocations. |
+| Partial/full payment | Accountant confirms bank/UPI; cash needs explicit accountant approval. Razorpay confirmation follows verified webhook. `pending → confirmed/failed`, `confirmed → refunded` with reversal handling. | Payment can fund several invoice allocations; invoice can receive many payments. Locked allocation validates both remaining amounts. |
+| Razorpay webhook | System verifies raw body signature, deduplicates provider event ID and persists event plus outbox atomically; worker processes idempotently. | Event, outbox, payment, allocations and audit. Duplicate event is acknowledged without repeating financial writes. Endpoint/worker still planned. |
+| External bank/UPI | Accountant records transaction or imported statement, confirms payment, then allocates. | Bank transaction fingerprint and external ID prevent duplicate import; confirmed payment and allocation update derived balance. |
+| Cash | Staff records pending cash receipt; accountant approves after evidence check. | Pending payment cannot be allocated. Approval audit is required. |
+| Dispute/documents | Customer portal opens dispute; staff reviews and requests documents; admin resolves/rejects. `open → reviewing → resolved/rejected`. | Dispute, messages, document requests and document metadata. Invoice lifecycle and payment status remain independent; no balance change. |
+| Extension/instalments | Customer proposes; admin accepts/rejects; accepted schedule can later be cancelled with reason. | Agreement and instalment rows. Original invoice amount and balance remain unchanged. |
+| Reconciliation | Import validates fingerprints; recommender suggests; accountant confirms/corrects/rejects. | Import, transactions, recommendations, append-only decisions, payment/allocations. Confirmation uses the locked allocation service. |
+| ML recommendations | Model consumes read-only features and returns candidate sets, scores, factors, version and manual-review flag. | Recommendation only; no direct financial writes. See `backend/app/integrations/matching.py`. |
+| Working capital | Member views an as-of calculation from cash ledger, outstanding invoices and planned obligations. | Read-only calculation; no cached balance authority. |
+| Financing | Admin requests a simulation for an eligible issued invoice. | Request and simulated offer; no lender transaction or cash ledger entry. |
+
+`app/services/transitions.py` defines legal lifecycle edges. Approval, reversal, refund and issuance endpoints must use transactional services and audit records when Phase 2 activates them. No `/api/v1` business routes are registered in Phase 1. See [the frontend contract](api-contract-v1.md).

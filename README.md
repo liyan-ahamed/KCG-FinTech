@@ -1,6 +1,6 @@
-# CashBridge — Phase 0
+# CashBridge — Phase 1 backend foundation
 
-Infrastructure only: no business features, authentication, AI, invoices or payments are implemented.
+The backend includes business database models, Pydantic schemas, reviewed migrations and financial allocation services. `/api/v1` business routes remain planned; see [the frontend API contract](docs/api-contract-v1.md). Frontend functionality and ML training are separate team work.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Edit `.env`: set `DATABASE_URL` to `postgresql+psycopg://USERNAME:PASSWORD@HOST:PORT/DATABASE_NAME` using an existing PostgreSQL database and user. Percent-encode special characters in the username and password. The application starts without it, but the database health check returns 503. Set `FRONTEND_URL` to the exact frontend origin if different. Razorpay test credentials and webhook secret can be added later; they are unused in this phase. Never commit `.env`.
+Edit `.env`: set `DATABASE_URL` to `postgresql+psycopg://USERNAME:PASSWORD@HOST:PORT/DATABASE_NAME` using your PostgreSQL database and user. Percent-encode special characters in the username and password. Set a unique `JWT_SIGNING_SECRET` of at least 32 characters and the exact `FRONTEND_URL`. Razorpay credentials remain local secrets. Each teammate copies the tracked `.env.example` and receives needed credential values through a private channel; actual `.env` files are ignored by Git.
 
 ```
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
@@ -36,7 +36,7 @@ Open http://localhost:3000. Set `NEXT_PUBLIC_API_URL` in `.env.local` if necessa
 
 ## Migrations
 
-Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply existing revisions. No schema revisions or business tables are created in Phase 0. For future changes, import models in `app/models/__init__.py`, create a revision with `alembic revision --autogenerate -m "description"`, review it, then apply it with `alembic upgrade head`. All schema changes must use reviewed Alembic migrations.
+Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply revisions `6741fdec40c9` and `2fbf5918aa8c`. These create 30 business tables without resetting data. For future changes, import models in `app/models/__init__.py`, generate and review a revision, then apply it with `alembic upgrade head`.
 
 ## Checks
 
@@ -49,4 +49,4 @@ The existing `backend/.env` is preserved. Add the missing values shown in `backe
 For Compose, copy the root `.env.example` to root `.env` and configure `DATABASE_URL` and `JWT_SIGNING_SECRET` without altering `backend/.env`. To use the existing host PostgreSQL, use `host.docker.internal` as host, ensure PostgreSQL permits the container connection, and run `docker compose up --build`. To use a separate container database, set `POSTGRES_PASSWORD`, set `DATABASE_URL` with host `postgres` and matching credentials, then run `docker compose --profile localdb up --build`. The container database has its own named volume and publishes no host PostgreSQL port. Percent-encode special characters in URL credentials. No migrations run at startup; after the database is ready, run `docker compose run --rm backend alembic upgrade head` once. Never run destructive volume cleanup against existing data.
 The dedicated migration task is `docker compose --profile tools run --rm migrate`. It is opt-in and never starts with API replicas. Set `BACKEND_PORT` and `FRONTEND_PORT` in root `.env` if local ports are occupied; set `NEXT_PUBLIC_API_URL` to the matching browser-visible API URL before building the frontend. Use `docker compose down` to stop containers while retaining database and Redis volumes. Docker Desktop must be running for build and startup.
 
-Frontend tests: `npm.cmd run test`, `npm.cmd run typecheck`, and `npx.cmd playwright install chromium` followed by `npm.cmd run test:e2e`. See [architecture](docs/architecture.md), [security](docs/security.md), [deployment](docs/deployment.md), and [responsible AI](docs/responsible-ai.md). Refresh rotation, tenancy, durable webhooks and deployment are designs only and are not production-ready.
+Frontend tests: `npm.cmd run test`, `npm.cmd run typecheck`, and `npx.cmd playwright install chromium` followed by `npm.cmd run test:e2e`. See [architecture](docs/architecture.md), [security](docs/security.md), [deployment](docs/deployment.md), and [responsible AI](docs/responsible-ai.md). Business HTTP routes, refresh rotation, webhook processing and deployment remain planned.
