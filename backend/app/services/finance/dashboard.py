@@ -93,9 +93,12 @@ def build(session: Session, organization_id: UUID, *, today: date, date_from: da
             "bank": bank.as_dict(), "physical_cash": cash.as_dict(),
             "unsettled_gateway": {k: v for k, v in gateway.as_dict().items() if k != "accounts"}
             | {"payment_count": len(gateway.accounts)},
+            "deposits_in_transit": {k: v for k, v in positions.deposits_in_transit(
+                session, organization_id).as_dict().items() if k != "accounts"},
             "confirmed_cash_paise": bank.amount_paise + cash.amount_paise,
             "note": "Confirmed cash = verified bank balance + physical cash. Unsettled gateway "
-                    "funds, receivables and commitments are shown separately and never added.",
+                    "funds, deposits in transit, receivables and commitments are shown "
+                    "separately and never added.",
         },
         "receivables": {"outstanding_paise": sum(i.outstanding_paise for i in receivables),
                         "invoice_count": len(receivables),

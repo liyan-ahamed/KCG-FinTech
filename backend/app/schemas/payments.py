@@ -78,7 +78,7 @@ class PaymentOut(BaseModel):
     amount_paise: int
     refunded_paise: int
     unapplied_paise: int
-    status: Literal["pending", "confirmed", "failed", "refunded"]
+    status: Literal["pending", "confirmed", "failed", "refunded", "cancelled"]
     method: str
     method_detail: str | None
     provider: str | None
@@ -88,6 +88,7 @@ class PaymentOut(BaseModel):
     verification_source: str | None
     settlement_status: Literal["not_applicable", "unsettled", "settled"]
     counts_as_bank_cash: bool
+    counts_as_physical_cash: bool = False
     requires_review: bool
     review_reason: str | None
     allocations: list[AllocationOut]

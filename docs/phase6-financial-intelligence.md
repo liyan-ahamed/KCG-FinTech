@@ -222,3 +222,8 @@ A trial merge with Phase 5 (`claude/wizardly-heisenberg-73wc7v` @ 6a56609) was c
   import and to `__all__`.
 - **`docs/openapi.json`:** regenerate with `python -m scripts.export_openapi`.
 - **A no-op Alembic merge revision:** `down_revision = ('c5e2a7b91f40', 'b6f1c0de6a01')`.
+
+After the merge, cash deposits Phase 5 records but has not yet matched (`status='recorded'`) are
+reported as `deposits_in_transit`, both on the dashboard and at `/cash-position`. This closes the
+gap noted above. They stay out of confirmed cash, because a bank balance recorded after the
+deposit may already include them.

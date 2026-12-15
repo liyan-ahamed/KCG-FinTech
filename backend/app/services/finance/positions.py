@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     BankTransaction,
     CashBalanceSnapshot,
+    CashDeposit,
     CashLedgerEntry,
     Payment,
     ReconciliationDecision,
@@ -173,6 +174,26 @@ def unsettled_gateway(session: Session, organization_id: UUID) -> Position:
                          for p in payments]
     position.notes.append("Captured Razorpay funds awaiting settlement; not bank cash until "
                           "the settlement reaches the bank statement.")
+    return position
+
+
+def deposits_in_transit(session: Session, organization_id: UUID) -> Position:
+    """Phase 5 cash deposits recorded but not yet matched to a bank credit.
+
+    Shown separately and not added to confirmed cash: the money has left physical cash but
+    may already be inside a bank balance recorded after the deposit.
+    """
+    rows = list(session.scalars(select(CashDeposit).where(
+        CashDeposit.organization_id == organization_id, CashDeposit.status == "recorded")
+        .order_by(CashDeposit.deposited_on)))
+    position = Position(kind="deposits_in_transit", available=True, sources=["cash_deposits"])
+    position.amount_paise = sum(d.amount_paise for d in rows)
+    position.as_of = max((d.created_at for d in rows), default=None)
+    position.accounts = [{"deposit_id": d.id, "amount_paise": d.amount_paise,
+                          "deposited_on": d.deposited_on, "reference": d.reference}
+                         for d in rows]
+    position.notes.append("Cash deposited but not yet matched to a bank statement credit; "
+                          "not included in confirmed cash.")
     return position
 
 

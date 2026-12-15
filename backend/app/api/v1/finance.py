@@ -70,6 +70,8 @@ def cash_position(ctx: Reader, db: DB):
     gateway = positions.unsettled_gateway(db, ctx.organization_id)
     return {"generated_at": at, "bank": bank.as_dict(), "physical_cash": cash.as_dict(),
             "unsettled_gateway": gateway.as_dict(),
+            "deposits_in_transit": positions.deposits_in_transit(db, ctx.organization_id)
+            .as_dict(),
             "confirmed_cash_paise": bank.amount_paise + cash.amount_paise}
 
 

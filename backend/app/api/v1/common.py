@@ -65,8 +65,11 @@ def payment_out(db: Session, payment: Payment) -> PaymentOut:
                       verification_source=payment.verification_source,
                       settlement_status=payment.settlement_status,
                       # Captured gateway funds are not bank cash until settlement is reconciled.
+                      # Physical cash is not bank cash until a recorded deposit moves it.
                       counts_as_bank_cash=(payment.settlement_status == "settled"
-                                           or payment.method in ("bank", "upi", "cash"))
+                                           or payment.method in ("bank", "upi", "cheque"))
+                      and payment.status == "confirmed",
+                      counts_as_physical_cash=payment.method == "cash"
                       and payment.status == "confirmed",
                       requires_review=payment.requires_review, review_reason=payment.review_reason,
                       allocations=[AllocationOut.model_validate(a) for a in allocations],

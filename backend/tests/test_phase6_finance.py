@@ -78,6 +78,12 @@ def test_physical_cash_deduplicates_ledgered_cash_payments(session, world):
         entry.created_at = datetime.now(UTC)
     cash = positions.physical_cash(session, org, datetime.now(UTC) + timedelta(seconds=1))
     assert cash.amount_paise == 50_000 + 20_000 + 5_000 - 10_000
+    from app.models import CashDeposit
+    session.add(CashDeposit(organization_id=org, amount_paise=10_000, deposited_on=today,
+                            deposited_by=world.users["owner"], reference="DEP-1"))
+    session.flush()
+    transit = positions.deposits_in_transit(session, org)
+    assert transit.amount_paise == 10_000 and transit.accounts[0]["reference"] == "DEP-1"
 
 
 def test_no_verified_balance_is_reported_not_invented(session, world):
