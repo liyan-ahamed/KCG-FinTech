@@ -31,7 +31,7 @@ Disputes never change invoice balances. Credits agreed during resolution go thro
 | `GET /portal/disputes`, `GET /portal/disputes/{id}` | | detail: `{dispute, messages, document_requests, documents}` |
 | `POST /portal/disputes/{id}/messages` | `{body}` | |
 | `POST /portal/disputes/{id}/document-requests` | `{description, due_date?}` | customer asks the business for a PO or delivery document (`direction: to_business`) |
-| `POST /portal/disputes/{id}/documents` | multipart `file`, `note?`, `document_request_id?` | PDF, PNG, JPEG, CSV or text, up to `MAX_UPLOAD_BYTES` |
+| `POST /portal/disputes/{id}/documents` | multipart `file`, `note?`, `document_request_id?`, `document_type?` | PNG, JPG/JPEG, WebP or PDF, up to 5 MB; stored in PostgreSQL ([documents.md](documents.md)) |
 | `GET /portal/invoices/{id}/resolution-history` | | invoice, disputes with messages, agreements, instalments |
 | `GET /organizations/{org_id}/disputes` | `status[]`, `category[]`, `priority[]`, `assigned_to`, `unassigned`, `invoice_id`, `customer_id` | |
 | `GET /organizations/{org_id}/disputes/{id}` and `/history` | | detail; audit trail |
@@ -41,7 +41,7 @@ Disputes never change invoice balances. Credits agreed during resolution go thro
 | `POST .../{id}/request-information` | `{body}` | → awaiting_customer |
 | `POST .../{id}/document-requests` | `{description, due_date?}` | `direction: to_customer`, → awaiting_customer |
 | `POST .../{id}/document-requests/{rid}/review` | `{decision: accepted\|rejected, note?}` | a rejected request can be resubmitted |
-| `POST .../{id}/documents` | multipart `file`, `note?`, `document_request_id?` | staff supporting documents; fulfils `to_business` requests |
+| `POST .../{id}/documents` | multipart `file`, `note?`, `document_request_id?`, `document_type?` | staff supporting documents; fulfils `to_business` requests |
 | `POST .../{id}/resolve` | `{resolution: resolved\|rejected, reason}` | owner/admin |
 
 Every action writes an audit log entry and a dispute message (system messages record assignments, status changes and document events), and notifies the other party.
@@ -126,4 +126,4 @@ The migration is additive: new columns are nullable or have defaults, and legacy
 - `financial_adjustments.agreement_id`; `financial_documents.source` and `size_bytes`; `razorpay_payment_links.purpose` and `instalment_id`. (Portal token scope and the link amount, expiry, cancellation and active-link index come from revisions `574a895d6b9b` and `8d8c73136099`.)
 - New tables: `notifications`, `notification_preferences`.
 
-Documents are stored under `DOCUMENT_STORAGE_DIR` (the Compose volume `documents_data`) and are never overwritten.
+Documents are stored in PostgreSQL (`financial_documents.content`); see [documents.md](documents.md) for viewing and downloading.

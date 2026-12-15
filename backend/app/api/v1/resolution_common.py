@@ -47,10 +47,16 @@ def paginate(session: Session, statement: Select, model, cursor: str | None,
     return rows, next_cursor
 
 
+def upload_limit() -> int:
+    from app.models.business import MAX_DOCUMENT_BYTES
+    return min(get_settings().max_upload_bytes, MAX_DOCUMENT_BYTES)
+
+
 def read_upload(file: UploadFile) -> bytes:
-    """Synchronous read; upload routes run in the threadpool alongside sync DB work."""
-    limit = get_settings().max_upload_bytes
+    """Synchronous bounded read; upload routes run in the threadpool alongside sync DB work."""
+    limit = upload_limit()
     content = file.file.read(limit + 1)
     if len(content) > limit:
-        raise HTTPException(status_code=413, detail="Uploaded file exceeds the size limit")
+        raise HTTPException(status_code=413,
+                            detail=f"Uploaded file exceeds the maximum size of {limit} bytes")
     return content

@@ -32,6 +32,23 @@ app.include_router(v1_router)
 configure_telemetry(app=app)
 
 
+# Multipart overhead allowed on top of the per-file limit (form fields and part headers).
+_MULTIPART_OVERHEAD = 64 * 1024
+
+
+@app.middleware("http")
+async def limit_upload_size(request: Request, call_next):
+    """Reject oversized uploads from Content-Length before the body is read or spooled."""
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        from app.api.v1.resolution_common import upload_limit
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > upload_limit() + _MULTIPART_OVERHEAD:
+            return JSONResponse(status_code=413,
+                                content={"detail": "Uploaded file exceeds the maximum size of "
+                                                   f"{upload_limit()} bytes"})
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def log_request(request: Request, call_next):
     start = time.monotonic()

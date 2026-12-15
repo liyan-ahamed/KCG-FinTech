@@ -32,3 +32,9 @@
 - `backend/app/tasks.py` also holds the Celery reminder and email tasks.
 - Revision `4c2d9e7a1b30` (after `8d8c73136099`) extends disputes, agreements, instalments and links and adds `notifications` and `notification_preferences`.
 - `docs/phase4-payment-resolution.md` — workflows, statuses and endpoint reference for the frontend.
+
+## Financial document storage
+
+- Uploaded PNG, JPEG, WebP and PDF files (max 5 MB) are stored in PostgreSQL `financial_documents.content` (BYTEA), revision `badfcf9f3da8`.
+- `backend/app/services/file_validation.py` (content checks), `backend/app/services/documents.py` (storage), `backend/app/api/v1/documents.py` (staff and portal routes), `backend/app/integrations/ocr.py` (OCR interface), `backend/scripts/import_legacy_documents.py`.
+- `docs/documents.md` — storage, validation, endpoints and OCR access.

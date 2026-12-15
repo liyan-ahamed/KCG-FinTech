@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -21,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.db.base import Base
 
@@ -161,21 +162,58 @@ class InvoiceItem(TenantRecord):
                       Index("ix_invoice_items_invoice", "organization_id", "invoice_id"),)
 
 
+DOCUMENT_TYPES = ("invoice", "payment_proof", "purchase_order", "delivery_receipt",
+                  "dispute_evidence", "other")
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+
+
 class FinancialDocument(TenantRecord):
+    """Uploaded supporting document. New files are stored in PostgreSQL (BYTEA in `content`).
+
+    `content` is deferred so listings never load file bytes. `storage_key` only identifies
+    legacy rows written to local storage before database storage; it is null for new rows.
+    """
     __tablename__ = "financial_documents"
     invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
-    storage_key: Mapped[str] = mapped_column(String(500))
+    payment_id: Mapped[UUID | None] = mapped_column(Uuid)
+    dispute_id: Mapped[UUID | None] = mapped_column(Uuid)
+    document_type: Mapped[str] = mapped_column(String(30), default="other",
+                                               server_default="other")
+    storage_key: Mapped[str | None] = mapped_column(String(500))
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     uploaded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     source: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    # Cheap flag for responses: true when the bytes are in the database (no blob load).
+    content_available: Mapped[bool] = column_property(content.column.is_not(None))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
+                      ForeignKeyConstraint(["organization_id", "payment_id"],
+                                           ["payments.organization_id", "payments.id"],
+                                           name="fk_financial_documents_org_payment"),
+                      ForeignKeyConstraint(["organization_id", "dispute_id"],
+                                           ["disputes.organization_id", "disputes.id"],
+                                           name="fk_financial_documents_org_dispute"),
                       CheckConstraint("source IN ('staff','customer')",
-                                      name="ck_financial_documents_source"),)
+                                      name="ck_financial_documents_source"),
+                      CheckConstraint("document_type IN ('invoice','payment_proof',"
+                                      "'purchase_order','delivery_receipt','dispute_evidence',"
+                                      "'other')", name="ck_financial_documents_type"),
+                      CheckConstraint("content IS NOT NULL OR storage_key IS NOT NULL",
+                                      name="ck_financial_documents_has_content"),
+                      CheckConstraint("content IS NULL OR (octet_length(content) = size_bytes "
+                                      f"AND size_bytes <= {MAX_DOCUMENT_BYTES})",
+                                      name="ck_financial_documents_content_size"),
+                      Index("ix_financial_documents_org_invoice", "organization_id",
+                            "invoice_id"),
+                      Index("ix_financial_documents_org_payment", "organization_id",
+                            "payment_id"),
+                      Index("ix_financial_documents_org_dispute", "organization_id",
+                            "dispute_id"),)
 
 
 class PortalToken(TenantRecord):

@@ -29,7 +29,7 @@ from app.services.common import (
     now,
     snapshot,
 )
-from app.services.documents import store_document
+from app.services.documents import DocumentLinks, store_document
 from app.services.notifications import notify_event
 from app.services.transitions import require_transition
 
@@ -223,7 +223,8 @@ def create_document_request(session: Session, dispute: Dispute, actor: Actor, de
 
 def upload_document(session: Session, dispute: Dispute, actor: Actor, *, filename: str,
                     content_type: str, content: bytes, note: str | None,
-                    document_request_id: UUID | None) -> tuple[FinancialDocument, DisputeMessage]:
+                    document_request_id: UUID | None, document_type: str = "dispute_evidence",
+                    max_bytes: int | None = None) -> tuple[FinancialDocument, DisputeMessage]:
     if dispute.status in CLOSED_STATUSES:
         raise Conflict("Resolution request is closed")
     request = None
@@ -240,10 +241,13 @@ def upload_document(session: Session, dispute: Dispute, actor: Actor, *, filenam
         if request.status not in ("open", "rejected"):
             raise Conflict("Document request is not awaiting a document")
     before = snapshot(dispute)
-    document = store_document(session, dispute.organization_id, dispute.invoice_id, filename,
-                              content_type, content,
+    document = store_document(session, dispute.organization_id, filename=filename,
+                              content_type=content_type, content=content,
                               source="customer" if actor.kind == "customer" else "staff",
-                              uploaded_by=actor.user_id)
+                              uploaded_by=actor.user_id, document_type=document_type,
+                              links=DocumentLinks(invoice_id=dispute.invoice_id,
+                                                  dispute_id=dispute.id),
+                              max_bytes=max_bytes)
     if request is not None:
         request_before = snapshot(request)
         require_transition("document_request", request.status, "submitted")
@@ -323,6 +327,7 @@ def detail(session: Session, dispute: Dispute) -> dict:
         {r.document_id for r in requests if r.document_id}
     documents = session.scalars(select(FinancialDocument).where(
         FinancialDocument.organization_id == dispute.organization_id,
-        FinancialDocument.id.in_(document_ids))).all() if document_ids else []
+        FinancialDocument.id.in_(document_ids) | (FinancialDocument.dispute_id == dispute.id))
+        .order_by(FinancialDocument.created_at, FinancialDocument.id)).all()
     return {"dispute": dispute, "messages": messages, "document_requests": requests,
             "documents": documents}
