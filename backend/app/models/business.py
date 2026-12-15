@@ -738,17 +738,104 @@ class ReconciliationDecision(TenantRecord):
                             "created_at"),)
 
 
+OBLIGATION_CATEGORIES = ("salary", "rent", "supplier", "utility", "loan_repayment", "tax",
+                         "other")
+OBLIGATION_STATUSES = ("planned", "paid", "cancelled")
+OBLIGATION_RECURRENCES = ("none", "weekly", "monthly")
+# Prototype rule: these categories are never offered for rescheduling.
+NON_DEFERRABLE_CATEGORIES = ("salary", "loan_repayment", "tax")
+
+
 class FinancialObligation(TenantRecord):
+    """An upcoming outflow. Linking a payable invoice makes this row its only cash-flow entry."""
     __tablename__ = "financial_obligations"
     supplier_id: Mapped[UUID | None] = mapped_column(Uuid)
     description: Mapped[str] = mapped_column(String(500))
     due_date: Mapped[datetime] = mapped_column(Date)
     amount_paise: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="planned")
+    # Phase 6
+    category: Mapped[str] = mapped_column(String(20), default="other", server_default="other")
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
+    reference: Mapped[str | None] = mapped_column(String(100))
+    recurrence: Mapped[str] = mapped_column(String(10), default="none", server_default="none")
+    recurrence_end_date: Mapped[datetime | None] = mapped_column(Date)
+    is_deferrable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    max_deferral_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_financial_obligations_created_by"))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "supplier_id"],
                                            ["suppliers.organization_id", "suppliers.id"]),
+                      ForeignKeyConstraint(["organization_id", "invoice_id"],
+                                           ["invoices.organization_id", "invoices.id"],
+                                           name="fk_financial_obligations_org_invoice"),
+                      UniqueConstraint("organization_id", "id",
+                                       name="uq_financial_obligations_org_id"),
+                      UniqueConstraint("organization_id", "reference",
+                                       name="uq_financial_obligations_org_reference"),
                       CheckConstraint("amount_paise > 0"),
-                      CheckConstraint("status IN ('planned','paid','cancelled')"),)
+                      CheckConstraint("status IN ('planned','paid','cancelled')"),
+                      CheckConstraint(f"category IN ({_in(OBLIGATION_CATEGORIES)})",
+                                      name="ck_financial_obligations_category"),
+                      CheckConstraint(f"recurrence IN ({_in(OBLIGATION_RECURRENCES)})",
+                                      name="ck_financial_obligations_recurrence"),
+                      CheckConstraint("max_deferral_days >= 0 AND max_deferral_days <= 180 AND "
+                                      "(is_deferrable OR max_deferral_days = 0)",
+                                      name="ck_financial_obligations_deferral"),
+                      CheckConstraint(f"NOT (is_deferrable AND category IN "
+                                      f"({_in(NON_DEFERRABLE_CATEGORIES)}))",
+                                      name="ck_financial_obligations_non_deferrable"),
+                      CheckConstraint("invoice_id IS NULL OR recurrence = 'none'",
+                                      name="ck_financial_obligations_invoice_one_off"),
+                      # A payable invoice can back at most one live obligation.
+                      Index("uq_financial_obligations_invoice", "organization_id", "invoice_id",
+                            unique=True, postgresql_where=text(
+                                "invoice_id IS NOT NULL AND status <> 'cancelled'")),
+                      Index("ix_financial_obligations_status_due", "organization_id", "status",
+                            "due_date"),)
+
+
+CASH_BALANCE_KINDS = ("bank", "physical_cash")
+CASH_BALANCE_SOURCES = ("bank_statement", "manual_entry", "cash_count")
+
+
+class CashBalanceSnapshot(TenantRecord):
+    """A verified closing balance for one bank account or cash box at a point in time.
+
+    Movements after `as_of` are added from bank transactions (bank) or the cash ledger
+    (physical cash); payments are never added on top, so nothing is counted twice.
+    """
+    __tablename__ = "cash_balance_snapshots"
+    kind: Mapped[str] = mapped_column(String(20))
+    account_label: Mapped[str] = mapped_column(String(100))
+    balance_paise: Mapped[int] = mapped_column(BigInteger)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(20))
+    statement_import_id: Mapped[UUID | None] = mapped_column(Uuid)
+    recorded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_cash_balance_snapshots_recorded_by"))
+    note: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "statement_import_id"],
+                                           ["bank_statement_imports.organization_id",
+                                            "bank_statement_imports.id"],
+                                           name="fk_cash_balance_snapshots_org_import"),
+                      UniqueConstraint("organization_id", "kind", "account_label", "as_of",
+                                       name="uq_cash_balance_snapshots_point"),
+                      CheckConstraint(f"kind IN ({_in(CASH_BALANCE_KINDS)})",
+                                      name="ck_cash_balance_snapshots_kind"),
+                      CheckConstraint(f"source IN ({_in(CASH_BALANCE_SOURCES)})",
+                                      name="ck_cash_balance_snapshots_source"),
+                      CheckConstraint("(kind = 'bank' AND source IN ('bank_statement',"
+                                      "'manual_entry')) OR (kind = 'physical_cash' AND "
+                                      "source IN ('cash_count','manual_entry'))",
+                                      name="ck_cash_balance_snapshots_kind_source"),
+                      CheckConstraint("kind = 'bank' OR balance_paise >= 0",
+                                      name="ck_cash_balance_snapshots_cash_nonnegative"),
+                      Index("ix_cash_balance_snapshots_latest", "organization_id", "kind",
+                            "account_label", "as_of"),)
 
 
 class CashLedgerEntry(TenantRecord):
@@ -768,28 +855,80 @@ class CashLedgerEntry(TenantRecord):
                                       name="ck_cash_ledger_source_type"),)
 
 
+FINANCING_REQUEST_STATUSES = ("draft", "offers_generated", "offer_selected",
+                              "simulated_submitted", "withdrawn", "closed")
+# Statuses in which the invoice is committed to this simulated request.
+ACTIVE_FINANCING_STATUSES = ("draft", "offers_generated", "offer_selected",
+                             "simulated_submitted")
+FINANCING_OFFER_STATUSES = ("generated", "selected", "declined", "superseded")
+
+
 class FinancingRequest(TenantRecord):
+    """A SIMULATED invoice financing request. CashBridge is not a lender; nothing is sent."""
     __tablename__ = "financing_requests"
     invoice_id: Mapped[UUID] = mapped_column(Uuid)
     requested_paise: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    # Phase 6
+    invoice_outstanding_paise: Mapped[int] = mapped_column(BigInteger, default=0,
+                                                           server_default="0")
+    document_check: Mapped[dict | None] = mapped_column(JSON)
+    eligibility: Mapped[dict | None] = mapped_column(JSON)
+    selected_offer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    status_reason: Mapped[str | None] = mapped_column(String(500))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_financing_requests_created_by"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
                       CheckConstraint("requested_paise > 0"),
-                      CheckConstraint("status IN ('draft','simulated','cancelled')"),)
+                      CheckConstraint(f"status IN ({_in(FINANCING_REQUEST_STATUSES)})",
+                                      name="financing_requests_status_check"),
+                      CheckConstraint("invoice_outstanding_paise >= 0",
+                                      name="ck_financing_requests_outstanding"),
+                      # One live (simulated) financing commitment per invoice.
+                      Index("uq_financing_requests_active_invoice", "organization_id",
+                            "invoice_id", unique=True, postgresql_where=text(
+                                f"status IN ({_in(ACTIVE_FINANCING_STATUSES)})")),)
 
 
 class FinancingOffer(TenantRecord):
+    """An ILLUSTRATIVE offer computed from fixed prototype profiles; not a lender's offer."""
     __tablename__ = "simulated_financing_offers"
     request_id: Mapped[UUID] = mapped_column(Uuid)
     advance_paise: Mapped[int] = mapped_column(BigInteger)
     fee_paise: Mapped[int] = mapped_column(BigInteger)
     repayment_paise: Mapped[int] = mapped_column(BigInteger)
-    __table_args__ = (ForeignKeyConstraint(["organization_id", "request_id"],
+    # Phase 6
+    profile_code: Mapped[str] = mapped_column(String(40), default="legacy",
+                                              server_default="legacy")
+    profile_label: Mapped[str] = mapped_column(String(100), default="Illustrative profile",
+                                               server_default="Illustrative profile")
+    advance_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    annual_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    processing_fee_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tenor_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    interest_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    processing_fee_paise: Mapped[int] = mapped_column(BigInteger, default=0,
+                                                      server_default="0")
+    net_disbursal_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    effective_annual_cost_bps: Mapped[int] = mapped_column(Integer, default=0,
+                                                           server_default="0")
+    status: Mapped[str] = mapped_column(String(20), default="generated",
+                                        server_default="generated")
+    assumptions: Mapped[dict | None] = mapped_column(JSON)
+    __table_args__ = (UniqueConstraint("organization_id", "id",
+                                       name="uq_simulated_financing_offers_org_id"),
+                      ForeignKeyConstraint(["organization_id", "request_id"],
                                            ["financing_requests.organization_id",
                                             "financing_requests.id"]),
-                      CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),)
+                      CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),
+                      CheckConstraint("interest_paise >= 0 AND processing_fee_paise >= 0 AND "
+                                      "net_disbursal_paise >= 0 AND tenor_days >= 0",
+                                      name="ck_simulated_financing_offers_costs"),
+                      CheckConstraint(f"status IN ({_in(FINANCING_OFFER_STATUSES)})",
+                                      name="ck_simulated_financing_offers_status"),)
 
 
 class AuditLog(Record):
