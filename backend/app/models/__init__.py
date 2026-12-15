@@ -2,6 +2,7 @@ from app.models.business import (
                                  AuditLog,
                                  BankStatementImport,
                                  BankTransaction,
+                                 CashBalanceSnapshot,
                                  CashLedgerEntry,
                                  Customer,
                                  Dispute,
@@ -35,7 +36,8 @@ from app.models.business import (
                                  WebhookEvent,
 )
 
-__all__ = ["AuditLog", "BankStatementImport", "BankTransaction", "CashLedgerEntry",
+__all__ = ["AuditLog", "BankStatementImport", "BankTransaction", "CashBalanceSnapshot",
+           "CashLedgerEntry",
            "Customer", "Dispute", "DisputeMessage", "DocumentRequest", "FinancialAdjustment",
            "FinancialDocument", "FinancialObligation", "FinancingOffer", "FinancingRequest",
            "InstalmentSchedule", "Invoice", "InvoiceItem", "Membership", "Notification",
