@@ -106,6 +106,9 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    environment:
+      # Session route handlers run on the server and reach the API over the compose network.
+      API_INTERNAL_URL: http://backend:8000
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     networks: [internal]

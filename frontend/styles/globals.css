@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+
+:root {
+  /* Greens */
+  --green-950: #12291c; /* headings */
+  --green-900: #1e3b2c; /* sidebar, runway card, primary dark */
+  --green-800: #2a4e3a; /* sidebar hover */
+  --green-700: #2e7350; /* primary buttons, links, active */
+  --green-600: #1d5237; /* primary hover */
+  --green-500: #4fa36f; /* charts, progress, "current" */
+  --green-300: #a8d8b5; /* active nav pill, highlights on dark */
+  --green-200: #d3ebda; /* "paid" chip bg */
+  --green-100: #ddefe2; /* forecast band, subtle fills */
+  --green-50: #eaf5ec; /* quick-create buttons, icon wells */
+
+  /* Neutrals (green-tinted) */
+  --bg: #f3f8f2;
+  --surface: #ffffff;
+  --border: #dce9de;
+  --divider: #e8f0e9;
+  --text: #17301f;
+  --text-muted: #4e6656;
+
+  /* Status — warm, used ONLY for risk/overdue */
+  --warn-bg: #fdf3e4;
+  --warn-fg: #7a4a10;
+  --danger-bg: #fbeadf;
+  --danger-fg: #8a3a15;
+  --danger-dot: #c2552a;
+  --overdue-bar: #e4a46a;
+
+  --motion: 180ms;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--green-700);
+  outline-offset: 2px;
+}
+
+/* Focus ring stays visible on the dark sidebar and runway card */
+.on-dark :focus-visible {
+  outline-color: var(--green-300);
+}
+
+.caps {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes cb-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.skeleton {
+  background: var(--divider);
+  border-radius: 8px;
+  animation: cb-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes cb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cb-slide-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+@keyframes cb-pop-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+.anim-fade {
+  animation: cb-fade-in var(--motion) ease-out;
+}
+
+.anim-slide {
+  animation: cb-slide-in var(--motion) ease-out;
+}
+
+.anim-pop {
+  animation: cb-pop-in 150ms ease-out;
+}
