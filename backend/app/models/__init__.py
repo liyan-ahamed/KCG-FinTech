@@ -21,6 +21,8 @@ from app.models.business import (
                                  Payment,
                                  PaymentAgreement,
                                  PaymentAllocation,
+                                 PaymentReceipt,
+                                 PaymentRefund,
                                  PortalToken,
                                  RazorpayPaymentLink,
                                  ReconciliationDecision,
@@ -35,6 +37,7 @@ __all__ = ["AuditLog", "BankStatementImport", "BankTransaction", "CashLedgerEntr
            "Customer", "Dispute", "DisputeMessage", "DocumentRequest", "FinancialAdjustment",
            "FinancialDocument", "FinancialObligation", "FinancingOffer", "FinancingRequest",
            "InstalmentSchedule", "Invoice", "InvoiceItem", "Membership", "Organization",
-           "OutboxEvent", "Payment", "PaymentAgreement", "PaymentAllocation", "PortalToken",
+           "OutboxEvent", "Payment", "PaymentAgreement", "PaymentAllocation", "PaymentReceipt",
+           "PaymentRefund", "PortalToken",
            "RazorpayPaymentLink", "ReconciliationDecision", "ReconciliationRecommendation",
            "RefreshToken", "Supplier", "User", "WebhookEvent"]

@@ -1,0 +1,13 @@
+{
+  "entity": "event",
+  "account_id": "acc_SIMULATED",
+  "event": "refund.processed",
+  "contains": ["refund", "payment"],
+  "payload": {
+    "refund": {"entity": {"id": "{{refund}}", "entity": "refund", "amount": {{refund_amount}},
+                          "currency": "INR", "payment_id": "{{pay}}", "status": "processed"}},
+    "payment": {"entity": {"id": "{{pay}}", "entity": "payment", "amount": {{payment_amount}},
+                           "currency": "INR", "status": "refunded", "captured": true}}
+  },
+  "created_at": 1765800000
+}

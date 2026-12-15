@@ -172,7 +172,7 @@ class WebhookEventResponse(Response):
 class OutboxEventResponse(Response):
     topic: str
     aggregate_id: UUID
-    status: Literal["pending", "published", "failed"]
+    status: Literal["pending", "published", "processed", "dead"]
     attempts: int = Field(ge=0)
 
 

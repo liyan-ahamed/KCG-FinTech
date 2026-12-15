@@ -1,7 +1,9 @@
+from collections.abc import Iterator
 from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
@@ -19,6 +21,24 @@ def get_engine() -> Engine:
         from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
         SQLAlchemyInstrumentor().instrument(engine=engine)
     return engine
+
+
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_engine(), expire_on_commit=False)
+
+
+def new_session() -> Session:
+    return get_session_factory()()
+
+
+def get_db() -> Iterator[Session]:
+    """FastAPI dependency: one session per request; callers own commit boundaries."""
+    session = new_session()
+    try:
+        yield session
+    finally:
+        session.close()
 
 
 def check_database() -> None:

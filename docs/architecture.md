@@ -1,8 +1,8 @@
 # Infrastructure architecture
 
-CashBridge is a modular monolith: the stateless FastAPI process can scale horizontally behind a load balancer. PostgreSQL is the durable source of truth; Redis is a broker, not a system of record. Alembic owns schema changes. Neither API startup nor worker startup runs migrations. Celery is configured but has no business tasks. The existing PostgreSQL installation remains separate from the optional Compose database.
+CashBridge is a modular monolith: the stateless FastAPI process can scale horizontally behind a load balancer. PostgreSQL is the durable source of truth; Redis is a broker, not a system of record. Alembic owns schema changes. Neither API startup nor worker startup runs migrations. Celery runs the payment outbox tasks (`app/tasks.py`) and beat schedules the dispatcher. The existing PostgreSQL installation remains separate from the optional Compose database.
 
-## Future webhook pipeline — design only
+## Webhook pipeline — implemented in Phase 3
 
 1. Verify Razorpay's signature using the exact raw request bytes and the configured webhook secret before trusting content. Reject invalid signatures.
 2. In one PostgreSQL transaction persist the event and an outbox record, enforcing a unique provider and provider event ID. Acknowledge only after commit. Duplicates return a safe acknowledgment.
@@ -10,7 +10,7 @@ CashBridge is a modular monolith: the stateless FastAPI process can scale horizo
 4. Workers use bounded retries with exponential backoff and jitter. Record attempts, failures and a dead-letter state in PostgreSQL. Controlled, audited replay must reuse the same event identity.
 5. Make processing idempotent with database constraints and transactionally recorded outcomes. Update related payment and invoice records atomically in one transaction. Serialize competing operations and apply provider version/time/state transition rules so out-of-order events cannot undo newer state; reconcile ambiguous events against the provider.
 
-The event and outbox tables now exist. The endpoint and dispatcher remain planned.
+Implemented by `app/api/v1/webhooks.py`, `app/services/{webhooks,outbox,payment_processing}.py` and `app/tasks.py`; see [payments-razorpay.md](payments-razorpay.md).
 
 ## Phase 1 entity relationships
 
@@ -45,7 +45,7 @@ Every business record has `organization_id`; composite foreign keys guard the ma
 |---|---|---|
 | Invoice | Staff creates draft; staff/admin issues after item total validation; admin voids only after financial review. `draft → issued → void` (draft may void). | Invoice and items. Issuance sets `issued_at`; no balance is stored. Void must not silently erase allocations. |
 | Partial/full payment | Accountant confirms bank/UPI; cash needs explicit accountant approval. Razorpay confirmation follows verified webhook. `pending → confirmed/failed`, `confirmed → refunded` with reversal handling. | Payment can fund several invoice allocations; invoice can receive many payments. Locked allocation validates both remaining amounts. |
-| Razorpay webhook | System verifies raw body signature, deduplicates provider event ID and persists event plus outbox atomically; worker processes idempotently. | Event, outbox, payment, allocations and audit. Duplicate event is acknowledged without repeating financial writes. Endpoint/worker still planned. |
+| Razorpay webhook | System verifies raw body signature, deduplicates provider event ID and persists event plus outbox atomically; worker processes idempotently. | Event, outbox, payment, allocations and audit. Duplicate event is acknowledged without repeating financial writes. Implemented in Phase 3. |
 | External bank/UPI | Accountant records transaction or imported statement, confirms payment, then allocates. | Bank transaction fingerprint and external ID prevent duplicate import; confirmed payment and allocation update derived balance. |
 | Cash | Staff records pending cash receipt; accountant approves after evidence check. | Pending payment cannot be allocated. Approval audit is required. |
 | Dispute/documents | Customer portal opens dispute; staff reviews and requests documents; admin resolves/rejects. `open → reviewing → resolved/rejected`. | Dispute, messages, document requests and document metadata. Invoice lifecycle and payment status remain independent; no balance change. |

@@ -1,0 +1,17 @@
+{
+  "entity": "event",
+  "account_id": "acc_SIMULATED",
+  "event": "payment_link.partially_paid",
+  "contains": ["payment_link", "order", "payment"],
+  "payload": {
+    "payment_link": {"entity": {"id": "{{plink}}", "status": "partially_paid", "amount": {{amount}},
+                                "amount_paid": {{paid}}, "currency": "INR",
+                                "order_id": "{{order}}"}},
+    "order": {"entity": {"id": "{{order}}", "amount": {{amount}}, "status": "attempted"}},
+    "payment": {"entity": {"id": "{{pay}}", "entity": "payment", "amount": {{payment_amount}},
+                           "currency": "INR", "status": "captured", "captured": true,
+                           "method": "upi", "order_id": "{{order}}",
+                           "created_at": 1765800000}}
+  },
+  "created_at": 1765800000
+}
