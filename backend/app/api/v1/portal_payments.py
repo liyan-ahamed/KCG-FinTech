@@ -30,6 +30,7 @@ from app.schemas.payments import (
     PortalPaymentOut,
     ReceiptOut,
 )
+from app.services.instalments import active_agreement
 from app.services.payment_links import RAZORPAY_MIN_PAISE, active_link, create_or_reuse_link
 
 router = APIRouter(prefix="/portal/invoices/{invoice_id}", tags=["portal payments"])
@@ -52,6 +53,8 @@ def payment_options(ctx: Portal, db: Db) -> PaymentOptionsOut:
         reason = "Invoice is fully paid"
     elif balance.outstanding_paise < RAZORPAY_MIN_PAISE:
         reason = "Remaining balance is below the online payment minimum; contact the supplier"
+    elif active_agreement(db, ctx.organization_id, ctx.invoice_id) is not None:
+        reason = "A payment agreement is active; pay through its instalment links"
     link = active_link(db, ctx.organization_id, ctx.invoice_id)
     payable = reason is None
     return PaymentOptionsOut(

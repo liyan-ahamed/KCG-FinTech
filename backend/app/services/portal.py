@@ -15,8 +15,8 @@ from app.core.portal_tokens import generate_portal_token, hash_portal_token
 from app.models import Invoice, PortalToken
 
 DEFAULT_TTL = timedelta(days=14)
-MAX_TTL = timedelta(days=90)
 VISIBLE_STATUSES = ("issued", "void")
+PORTAL_VISIBLE_INVOICE_STATUSES = VISIBLE_STATUSES
 
 
 class PortalError(ValueError):
@@ -31,8 +31,9 @@ def resolve_expiry(expires_at: datetime | None) -> datetime:
         raise PortalError("expires_at must include a timezone")
     if expires_at <= now + timedelta(minutes=5):
         raise PortalError("expires_at must be at least five minutes in the future")
-    if expires_at > now + MAX_TTL:
-        raise PortalError("expires_at may be at most 90 days ahead")
+    max_days = get_settings().portal_token_max_days
+    if expires_at > now + timedelta(days=max_days):
+        raise PortalError(f"expires_at may be at most {max_days} days ahead")
     return expires_at
 
 
@@ -68,3 +69,26 @@ def visible_invoices(token: PortalToken):
     if token.invoice_id is not None:
         stmt = stmt.where(Invoice.id == token.invoice_id)
     return stmt
+
+
+def portal_invoice(session: Session, organization_id: UUID, customer_id: UUID,
+                   scope_invoice_id: UUID | None, invoice_id: UUID, *,
+                   for_update: bool = False, writable: bool = False) -> Invoice:
+    """Return the invoice only if this portal session may see it; otherwise 404 (no leak).
+
+    writable=True additionally requires an issued (not void) invoice, for customer actions.
+    """
+    from app.services.common import NotFound
+    if scope_invoice_id is not None and scope_invoice_id != invoice_id:
+        raise NotFound("Invoice not found")
+    statement = select(Invoice).where(Invoice.organization_id == organization_id,
+                                      Invoice.id == invoice_id,
+                                      Invoice.customer_id == customer_id,
+                                      Invoice.kind == "receivable",
+                                      Invoice.status.in_(VISIBLE_STATUSES))
+    if for_update:
+        statement = statement.with_for_update()
+    invoice = session.scalar(statement)
+    if invoice is None or (writable and invoice.status != "issued"):
+        raise NotFound("Invoice not found")
+    return invoice

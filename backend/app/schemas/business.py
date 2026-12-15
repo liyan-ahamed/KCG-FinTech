@@ -298,7 +298,8 @@ class PortalTokenResponse(Response):
 
 class PortalTokenCreate(BaseModel):
     expires_at: datetime | None = Field(
-        default=None, description="UTC expiry; defaults to 14 days, at most 90 days ahead")
+        default=None, description="UTC expiry; defaults to 14 days, at most "
+                                  "PORTAL_TOKEN_MAX_DAYS (30) days ahead")
 
 
 class PortalTokenIssued(PortalTokenResponse):
@@ -334,6 +335,8 @@ class PortalInvoiceResponse(BaseModel):
     currency: Literal["INR"] = "INR"
     organization: PortalOrganization
     customer_name: str
+    active_agreement_id: UUID | None = Field(
+        default=None, description="Active payment agreement; while set, pay via instalment links")
 
 
 class PortalInvoiceDetailResponse(PortalInvoiceResponse):

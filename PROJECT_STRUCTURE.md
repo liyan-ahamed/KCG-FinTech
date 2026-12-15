@@ -24,3 +24,11 @@
 - `backend/app/services/` — `payment_links.py`, `webhooks.py`, `outbox.py`, `payment_processing.py`, `receipts.py`, `balances.py`, `audit.py`. `backend/app/tasks.py` holds the Celery outbox tasks.
 - Revision `8d8c73136099` adds link, payment, outbox and webhook columns plus `payment_refunds` and `payment_receipts`.
 - `backend/scripts/` — `razorpay_check.py`, `razorpay_live_test.py`, `send_signed_webhook.py` (simulated events), `outbox_admin.py`. Signed fixture templates are in `backend/tests/fixtures/razorpay/`.
+
+## Phase 4 backend additions
+
+- `backend/app/api/v1/` — `resolution.py` (staff disputes), `negotiation.py` (agreements, instalments, instalment payment links), `portal_resolution.py` (customer portal disputes, offers and agreements), `notifications.py`; shared helpers in `resolution_common.py`.
+- `backend/app/services/` — `disputes.py`, `negotiation.py`, `instalments.py`, `notifications.py`, `reminders.py`, `documents.py`, `common.py` (errors, audit); portal invoice scoping lives in the Phase 2 `portal.py`. Instalment payment links reuse the Phase 3 `payment_links.py` service and Razorpay client.
+- `backend/app/tasks.py` also holds the Celery reminder and email tasks.
+- Revision `4c2d9e7a1b30` (after `8d8c73136099`) extends disputes, agreements, instalments and links and adds `notifications` and `notification_preferences`.
+- `docs/phase4-payment-resolution.md` — workflows, statuses and endpoint reference for the frontend.

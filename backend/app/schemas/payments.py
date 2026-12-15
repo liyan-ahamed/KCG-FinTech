@@ -18,6 +18,8 @@ class PaymentLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     invoice_id: UUID
+    purpose: Literal["invoice", "instalment"] = "invoice"
+    instalment_id: UUID | None = None
     provider_link_id: str
     url: str
     status: LinkStatus
@@ -37,6 +39,8 @@ class PaymentLinkResult(BaseModel):
 
 class PortalPaymentLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    purpose: Literal["invoice", "instalment"] = "invoice"
+    instalment_id: UUID | None = None
     url: str
     status: LinkStatus
     amount_paise: int

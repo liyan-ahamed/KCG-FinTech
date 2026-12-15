@@ -56,6 +56,9 @@ def allocate_payment(session: Session, organization_id: UUID, payment_id: UUID,
                                    invoice_id=invoice_id, amount_paise=amount_paise)
     session.add(allocation)
     session.flush()
+    # Verified payments fulfil instalments of an active agreement (Phase 4).
+    from app.services.instalments import sync_invoice
+    sync_invoice(session, organization_id, invoice_id)
     return allocation
 
 
@@ -76,6 +79,8 @@ def approve_adjustment(session: Session, organization_id: UUID, adjustment_id: U
     adjustment.status = "approved"
     adjustment.approved_by = approver_id
     session.flush()
+    from app.services.instalments import sync_invoice
+    sync_invoice(session, organization_id, invoice.id)
     # Live payment links for the old balance must not be paid; retire them (invoice is locked).
     from app.services.payment_links import invalidate_stale_links
     invalidate_stale_links(session, organization_id, invoice.id,

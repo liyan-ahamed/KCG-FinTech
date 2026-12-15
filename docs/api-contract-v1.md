@@ -1,14 +1,14 @@
 # CashBridge frontend API contract, v1
 
-**Phase 2 status:** authentication, organizations and memberships, customers, suppliers, invoices, the customer portal and audit-log reads are implemented; see [Implemented in Phase 2](#implemented-in-phase-2) and the generated [OpenAPI specification](openapi.json) (also served live at `/docs` and `/openapi.json`). Every other route in the table below is still **planned** and returns 404 until its workflow ships; the frontend must not treat it as a successful mock.
+**Phase 2 status:** authentication, organizations and memberships, customers, suppliers, invoices, the customer portal and audit-log reads are implemented; see [Implemented in Phase 2](#implemented-in-phase-2) and the generated [OpenAPI specification](openapi.json) (also served live at `/docs` and `/openapi.json`). Phase 3 payment routes are listed below, and Phase 4 (Payment Resolution Centre, negotiation, instalments, instalment payment links, notifications) is in [phase4-payment-resolution.md](phase4-payment-resolution.md); routes marked **(Phase 4: implemented)** in the table below are live. Every other route in the table is still **planned** and returns 404 until its workflow ships; the frontend must not treat it as a successful mock.
 
 ## Phase 3 — implemented payment routes
 
-Staff routes use `Authorization: Bearer <access_token>`; membership in `{org_id}` is checked in PostgreSQL (non-members get 404). Portal routes use the `X-Portal-Token` header (never a URL parameter): an invoice-scoped token sees only its invoice, a customer-scoped token sees that customer's issued receivable invoices. No request accepts a payment amount: links are always for the verified outstanding balance. Details: [payments-razorpay.md](payments-razorpay.md).
+Staff routes use `Authorization: Bearer <access_token>`; membership in `{org_id}` is checked in PostgreSQL (non-members get 404). Portal routes use the `X-Portal-Token` header (never a URL parameter): an invoice-scoped token sees only its invoice, a customer-scoped token sees that customer's issued receivable invoices. No request accepts a payment amount: links are always for the verified outstanding balance, or for an open instalment of an active agreement (Phase 4). While an agreement is active, the full-invoice link routes return 409 and payment options report `payable: false`. Details: [payments-razorpay.md](payments-razorpay.md).
 
 | Method and path | Request | Response | Access |
 |---|---|---|---|
-| `POST /organizations/{org_id}/invoices/{id}/payment-link` | `{accept_partial?: bool}` | `{link:{id,invoice_id,provider_link_id,url,status,amount_paise,amount_paid_paise,accept_partial,expire_by,status_reason,created_at,currency},created}` — repeat calls return the same active link | Write (not auditor) |
+| `POST /organizations/{org_id}/invoices/{id}/payment-link` | `{accept_partial?: bool}` | `{link:{id,invoice_id,purpose,instalment_id,provider_link_id,url,status,amount_paise,amount_paid_paise,accept_partial,expire_by,status_reason,created_at,currency},created}` — repeat calls return the same active link | Write (not auditor) |
 | `GET /organizations/{org_id}/invoices/{id}/payment-links` | none | link list, newest first | Member |
 | `GET /organizations/{org_id}/payment-links/{link_id}` | none | link | Member |
 | `POST /organizations/{org_id}/payment-links/{link_id}/cancel` | none | link (`cancel_pending`; Razorpay cancellation via outbox); 409 if not active | Write (not auditor) |
@@ -62,18 +62,11 @@ Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR p
 | Payments | `POST /organizations/{org_id}/payments/{id}/approve` | `{}` | confirmed Payment | Accountant; cash requires explicit approval |
 | Payments | `POST /organizations/{org_id}/payments/{id}/allocations` | `{invoice_id,amount_paise,currency:"INR"}` | Allocation | Accountant |
 | Payments | Payment links, webhooks, receipts | see Phase 3 section | implemented | — |
-| Portal | `POST /organizations/{org_id}/customers/{id}/portal-tokens` | `{expires_at}` | one-time portal URL | Staff+ |
-| Portal | `GET /portal/invoices` | none | visible invoice list | Portal token |
-| Portal | `GET /portal/invoices/{id}` | none | invoice and balance | Portal token |
-| Portal | `POST /portal/invoices/{id}/disputes` | `{reason}` | Dispute | Portal token |
-| Portal | `POST /portal/invoices/{id}/agreements` | `{proposed_due_date,instalments?}` | proposed Agreement | Portal token |
-| Disputes | `GET /organizations/{org_id}/disputes` | filters | list | Member |
-| Disputes | `GET /organizations/{org_id}/disputes/{id}` | none | Dispute, messages, requests | Member |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/messages` | `{body}` | Message | Staff+ or scoped portal |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/document-requests` | `{description}` | Document request | Staff+ |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/resolve` | `{resolution,reason}` | Dispute | Admin |
-| Negotiation | `GET /organizations/{org_id}/agreements` | filters | list | Member |
-| Negotiation | `POST /organizations/{org_id}/agreements/{id}/accept` | `{}` | Agreement | Admin |
+| Payments | `POST /organizations/{org_id}/instalments/{id}/payment-link` **(Phase 4: implemented)** | `{accept_partial?}` | `{link,created}` as the Phase 3 invoice link, `purpose:"instalment"`; amount = min(instalment remaining, outstanding) | Write (not auditor) |
+| Portal | `POST /organizations/{org_id}/customers/{id}/portal-tokens` (Phase 2: implemented) | `{expires_at?}` | `{id,token,url,expires_at,...}`; token shown once | Write |
+| Portal | `GET /portal/invoices`, `GET /portal/invoices/{id}` (Phase 2: implemented) | none | visible invoices with balance and `active_agreement_id` | Portal token |
+| Portal | `POST /portal/instalments/{id}/payment-link` **(Phase 4: implemented)** | `{accept_partial?}` | portal link | Portal token |
+
 | Reconciliation | `POST /organizations/{org_id}/bank-imports` | multipart CSV | Import with row counts | Accountant |
 | Reconciliation | `GET /organizations/{org_id}/bank-transactions` | filters | list | Accountant |
 | Reconciliation | `POST /organizations/{org_id}/bank-transactions/{id}/recommend` | `{}` | candidates, scores, factors, model_version | Accountant |
@@ -155,7 +148,7 @@ Roles (stored value = business role): `owner` = business owner, `admin` = financ
 
 ### Customer portal
 
-Creating a portal token returns `{id, token, url, expires_at, ...}` once; only an HMAC of the token is stored. `expires_at` defaults to 14 days, must be at least 5 minutes and at most 90 days ahead. The shareable `url` is `{FRONTEND_URL}/portal#token=<token>`; the token is in the URL fragment so browsers never send it to servers or proxies. The portal page should read it from `location.hash` and send it as the `X-Portal-Token` header. Expired, revoked or unknown tokens return 401; invoices outside the token's scope, drafts, payables and other customers' invoices return 404. Portal responses exclude internal fields (organization and customer IDs, notes, creators).
+Creating a portal token returns `{id, token, url, expires_at, ...}` once; only an HMAC of the token is stored. `expires_at` defaults to 14 days, must be at least 5 minutes and at most `PORTAL_TOKEN_MAX_DAYS` (default 30) days ahead. The shareable `url` is `{FRONTEND_URL}/portal#token=<token>`; the token is in the URL fragment so browsers never send it to servers or proxies. The portal page should read it from `location.hash` and send it as the `X-Portal-Token` header. Expired, revoked or unknown tokens return 401; invoices outside the token's scope, drafts, payables and other customers' invoices return 404. Portal responses exclude internal fields (organization and customer IDs, notes, creators).
 
 ### Changes from the Phase 1 plan
 
@@ -167,3 +160,15 @@ Creating a portal token returns `{id, token, url, expires_at, ...}` once; only a
 - Additional routes: organization `PATCH`, membership `PATCH`/`DELETE`, party archive/restore/invoices, invoice item routes, invoice payments, portal-token list/revoke, portal invoice payments and audit-log reads.
 
 Cursor pagination: pass `limit` (1–200, default 50) and the previous response's `next_cursor` as `cursor`. Write conflicts (duplicate numbers or slugs, illegal transitions, financial safeguards) return 409 `{detail}`.
+
+## Phase 4 contract changes
+
+All changes are additive; every Phase 1 request body above remains valid.
+
+- `DisputeResponse.status` adds `awaiting_customer`; responses add `category`, `priority`, `raised_by_type`, `disputed_amount_paise`, `expected_payment_date`, `resolution_reason`, `resolved_at`, `last_activity_at` (staff responses also `assigned_to`, `assigned_at`, `resolved_by`).
+- `AgreementResponse.status` adds `countered`, `expired`, `replaced`, `completed`; responses add `kind`, decision fields, terms and timestamps.
+- `InstalmentResponse` adds `invoice_id`, `sequence`, `paid_paise`, `remaining_paise`, `status`, `paid_at`, `missed_at`.
+- `DocumentRequestResponse` adds `direction`, `due_date`, `fulfilled_at`, `reviewed_at`, `review_note`.
+- Portal routes authenticate with the `X-Portal-Token` header (not a JWT), like the Phase 2 and Phase 3 portal routes. Document uploads are `multipart/form-data`.
+- Invoice payment links and portal tokens are the Phase 3 and Phase 2 routes; Phase 4 adds instalment payment links.
+- New endpoints are listed in [phase4-payment-resolution.md](phase4-payment-resolution.md).

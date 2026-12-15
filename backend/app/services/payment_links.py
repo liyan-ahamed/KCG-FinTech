@@ -1,7 +1,10 @@
-"""Invoice payment links. Amounts always come from the verified outstanding balance.
+"""Invoice and instalment payment links. Amounts always come from verified balances.
 
 Concurrency: every writer locks the invoice row first, then its links. A partial unique
 index guarantees at most one active (created/partially_paid) link per invoice.
+
+An invoice governed by an active payment agreement (Phase 4) is collected only through
+instalment links; an instalment link asks for min(instalment remaining, outstanding balance).
 """
 
 import logging
@@ -18,7 +21,7 @@ from app.integrations.razorpay.client import (
     RazorpayRequestError,
     get_razorpay_client,
 )
-from app.models import Customer, Invoice, RazorpayPaymentLink
+from app.models import Customer, InstalmentSchedule, Invoice, RazorpayPaymentLink
 from app.models.business import ACTIVE_LINK_STATUSES
 from app.services.allocations import outstanding_paise
 from app.services.audit import audit
@@ -65,8 +68,25 @@ def remaining_on_link(link: RazorpayPaymentLink) -> int:
     return max(link.amount_paise - link.amount_paid_paise, 0)
 
 
-def _link_reusable(link: RazorpayPaymentLink, outstanding: int, accept_partial: bool) -> bool:
-    if remaining_on_link(link) != outstanding or link.accept_partial != accept_partial:
+def expected_link_amount(session: Session, link: RazorpayPaymentLink, balance: int) -> int:
+    """What the link should still collect now: the outstanding balance, or for an instalment
+    link the unpaid part of an open instalment of the active agreement (capped by balance)."""
+    if link.purpose != "instalment":
+        return balance
+    from app.services.instalments import OPEN_INSTALMENT_STATUSES, active_agreement
+    instalment = session.get(InstalmentSchedule, link.instalment_id) if link.instalment_id else None
+    agreement = active_agreement(session, link.organization_id, link.invoice_id)
+    if (instalment is None or agreement is None or instalment.agreement_id != agreement.id
+            or instalment.status not in OPEN_INSTALMENT_STATUSES):
+        return 0
+    return min(instalment.amount_paise - instalment.paid_paise, balance)
+
+
+def _link_reusable(link: RazorpayPaymentLink, amount: int, accept_partial: bool,
+                   purpose: str, instalment_id: UUID | None) -> bool:
+    if link.purpose != purpose or link.instalment_id != instalment_id:
+        return False
+    if remaining_on_link(link) != amount or link.accept_partial != accept_partial:
         return False
     return link.expire_by is None or link.expire_by > datetime.now(UTC) + REUSE_MIN_REMAINING
 
@@ -89,7 +109,7 @@ def request_cancellation(session: Session, link: RazorpayPaymentLink, reason: st
 
 def invalidate_stale_links(session: Session, organization_id: UUID, invoice_id: UUID,
                            reason: str = "Outstanding balance changed") -> int:
-    """Cancel active links whose payable amount no longer equals the outstanding balance.
+    """Cancel active links whose payable amount no longer equals what is due on them.
 
     Call with the invoice row locked. Covers external payments, refunds, void invoices and
     approved adjustments, preventing customers from paying an outdated amount.
@@ -99,10 +119,21 @@ def invalidate_stale_links(session: Session, organization_id: UUID, invoice_id: 
     if link is None or invoice is None:
         return 0
     balance = outstanding_paise(session, organization_id, invoice_id)
-    if invoice.status != "issued" or balance <= 0 or remaining_on_link(link) != balance:
+    expected = expected_link_amount(session, link, balance)
+    if invoice.status != "issued" or expected <= 0 or remaining_on_link(link) != expected:
         request_cancellation(session, link, reason)
         return 1
     return 0
+
+
+def cancel_active_links(session: Session, organization_id: UUID, invoice_id: UUID,
+                        actor=None, instalment_only: bool = False) -> None:
+    """Retire collectable links when agreement terms change (Phase 4). Invoice must be locked."""
+    link = active_link(session, organization_id, invoice_id, lock=True)
+    if link is None or (instalment_only and link.purpose != "instalment"):
+        return
+    request_cancellation(session, link, "Payment terms changed by agreement",
+                         actor_id=getattr(actor, "user_id", None))
 
 
 def _reference_id(invoice: Invoice, sequence: int) -> str:
@@ -112,7 +143,8 @@ def _reference_id(invoice: Invoice, sequence: int) -> str:
 
 
 def _link_payload(invoice: Invoice, customer: Customer | None, amount: int, accept_partial: bool,
-                  reference_id: str, link_row_hint: str) -> dict:
+                  reference_id: str, link_row_hint: str,
+                  instalment: InstalmentSchedule | None = None) -> dict:
     settings = get_settings()
     expire_by = datetime.now(UTC) + timedelta(hours=settings.payment_link_expiry_hours)
     payload = {
@@ -120,13 +152,16 @@ def _link_payload(invoice: Invoice, customer: Customer | None, amount: int, acce
         "currency": "INR",
         "accept_partial": accept_partial,
         "reference_id": reference_id,
-        "description": f"Invoice {invoice.number}"[:2048],
+        "description": (f"Invoice {invoice.number}" if instalment is None else
+                        f"Invoice {invoice.number} instalment {instalment.sequence}")[:2048],
         "expire_by": int(expire_by.timestamp()),
         "notify": {"sms": False, "email": False},
         "reminder_enable": False,
         "notes": {"organization_id": str(invoice.organization_id),
                   "invoice_id": str(invoice.id), "cashbridge_link_ref": link_row_hint},
     }
+    if instalment is not None:
+        payload["notes"]["instalment_id"] = str(instalment.id)
     if accept_partial and amount >= 2 * RAZORPAY_MIN_PAISE:
         payload["first_min_partial_amount"] = RAZORPAY_MIN_PAISE
     if customer is not None:
@@ -150,6 +185,7 @@ def _ts(value) -> datetime | None:
 
 def create_or_reuse_link(session: Session, organization_id: UUID, invoice_id: UUID, *,
                          accept_partial: bool = True, actor_id: UUID | None = None,
+                         instalment_id: UUID | None = None,
                          client_factory: ClientFactory = get_razorpay_client
                          ) -> tuple[RazorpayPaymentLink, bool]:
     """Return (link, created). Retry-safe: repeated calls reuse the matching active link.
@@ -165,11 +201,32 @@ def create_or_reuse_link(session: Session, organization_id: UUID, invoice_id: UU
     balance = outstanding_paise(session, organization_id, invoice_id)
     if balance <= 0:
         raise PaymentLinkError("Invoice has no outstanding balance")
-    if balance < RAZORPAY_MIN_PAISE:
-        raise PaymentLinkError("Outstanding balance is below the Razorpay minimum of 100 paise")
+    from app.services.instalments import OPEN_INSTALMENT_STATUSES, active_agreement
+    agreement = active_agreement(session, organization_id, invoice_id)
+    instalment = None
+    if instalment_id is None:
+        if agreement is not None:
+            raise PaymentLinkError("Invoice is governed by an active payment agreement; "
+                                   "collect through instalment payment links")
+        amount, purpose = balance, "invoice"
+    else:
+        instalment = session.scalar(select(InstalmentSchedule).where(
+            InstalmentSchedule.organization_id == organization_id,
+            InstalmentSchedule.id == instalment_id,
+            InstalmentSchedule.invoice_id == invoice_id).with_for_update())
+        if instalment is None:
+            raise PaymentLinkNotFound("Instalment not found")
+        if agreement is None or instalment.agreement_id != agreement.id:
+            raise PaymentLinkError("Instalment does not belong to the active agreement")
+        if instalment.status not in OPEN_INSTALMENT_STATUSES:
+            raise PaymentLinkError("Instalment is not payable")
+        amount = min(instalment.amount_paise - instalment.paid_paise, balance)
+        purpose = "instalment"
+    if amount < RAZORPAY_MIN_PAISE:
+        raise PaymentLinkError("Amount due is below the Razorpay minimum of 100 paise")
     existing = active_link(session, organization_id, invoice_id, lock=True)
     if existing is not None:
-        if _link_reusable(existing, balance, accept_partial):
+        if _link_reusable(existing, amount, accept_partial, purpose, instalment_id):
             return existing, False
         request_cancellation(session, existing, "Replaced: balance or terms changed",
                              actor_id=actor_id)
@@ -180,8 +237,8 @@ def create_or_reuse_link(session: Session, organization_id: UUID, invoice_id: UU
     with client_factory() as client:
         for _ in range(3):
             reference_id = _reference_id(invoice, sequence)
-            payload = _link_payload(invoice, customer, balance, accept_partial, reference_id,
-                                    reference_id)
+            payload = _link_payload(invoice, customer, amount, accept_partial, reference_id,
+                                    reference_id, instalment)
             try:
                 data = client.create_payment_link(payload)
             except RazorpayRequestError as exc:
@@ -190,26 +247,31 @@ def create_or_reuse_link(session: Session, organization_id: UUID, invoice_id: UU
                 data = client.find_payment_link_by_reference(reference_id)
                 if data is None:
                     raise
-            if (int(data.get("amount", 0)) == balance and data.get("status") == "created"
+            if (int(data.get("amount", 0)) == amount and data.get("status") == "created"
                     and bool(data.get("accept_partial")) == accept_partial):
                 break
             # A link from an interrupted earlier attempt no longer matches: track and retire it.
-            orphan = _store_link(session, invoice, data, accept_partial, reference_id)
+            orphan = _store_link(session, invoice, data, accept_partial, reference_id,
+                                 purpose, instalment_id)
             request_cancellation(session, orphan, "Orphaned link from interrupted attempt",
                                  actor_id=actor_id)
             sequence += 1
         else:
             raise PaymentLinkError("Could not obtain a matching payment link")
-    link = _store_link(session, invoice, data, accept_partial, reference_id)
+    link = _store_link(session, invoice, data, accept_partial, reference_id, purpose,
+                       instalment_id)
     audit(session, organization_id, "payment_link.created", "razorpay_payment_link", link.id,
           actor_id=actor_id, after={"provider_link_id": link.provider_link_id,
                                     "amount_paise": link.amount_paise,
-                                    "accept_partial": accept_partial, "status": link.status})
+                                    "accept_partial": accept_partial, "status": link.status,
+                                    "purpose": purpose,
+                                    "instalment_id": str(instalment_id) if instalment_id else None})
     return link, True
 
 
 def _store_link(session: Session, invoice: Invoice, data: dict, accept_partial: bool,
-                reference_id: str) -> RazorpayPaymentLink:
+                reference_id: str, purpose: str = "invoice",
+                instalment_id: UUID | None = None) -> RazorpayPaymentLink:
     link = session.scalar(select(RazorpayPaymentLink)
                           .where(RazorpayPaymentLink.provider_link_id == data["id"]))
     if link is not None:
@@ -223,6 +285,7 @@ def _store_link(session: Session, invoice: Invoice, data: dict, accept_partial: 
                                amount_paise=int(data.get("amount", 0)),
                                amount_paid_paise=int(data.get("amount_paid", 0) or 0),
                                accept_partial=accept_partial, reference_id=reference_id,
+                               purpose=purpose, instalment_id=instalment_id,
                                provider_order_id=data.get("order_id") or None,
                                expire_by=_ts(data.get("expire_by")))
     session.add(link)

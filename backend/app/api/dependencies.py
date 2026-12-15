@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import roles
 from app.core.portal_tokens import hash_portal_token
 from app.core.security import decode_token
 from app.db.session import get_db
@@ -16,6 +17,11 @@ from app.models import Invoice, Membership, PortalToken, User
 
 bearer = HTTPBearer(auto_error=False)
 DB = Annotated[Session, Depends(get_db)]
+
+# Phase 4 names for the shared role groups in app.core.roles.
+APPROVER_ROLES = roles.MANAGE
+MANAGER_ROLES = roles.FINANCE
+MEMBER_ROLES = roles.WRITE
 
 
 def current_principal(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> dict:
@@ -85,6 +91,10 @@ def org_member(*roles: str):
     return resolve
 
 
+# Phase 4 routers use this name for the staff context.
+StaffContext = OrgContext
+
+
 @dataclass(frozen=True)
 class PortalContext:
     organization_id: UUID
@@ -117,3 +127,25 @@ def portal_access(invoice_id: Annotated[UUID, Path()], db: DB,
         raise HTTPException(status_code=404, detail="Invoice not found")
     return PortalContext(organization_id=token.organization_id, customer_id=token.customer_id,
                          invoice_id=invoice_id, token_id=token.id)
+
+
+@dataclass(frozen=True)
+class PortalCustomerContext:
+    """Portal session not bound to a path invoice; invoice_id is the token's scope, if any."""
+    token_id: UUID
+    organization_id: UUID
+    customer_id: UUID
+    invoice_id: UUID | None
+
+
+def portal_customer(db: DB, x_portal_token: Annotated[str | None, Header()] = None
+                    ) -> PortalCustomerContext:
+    """Portal token in the X-Portal-Token header (never in URLs)."""
+    from app.services import portal
+    try:
+        token = portal.authenticate(db, x_portal_token or "")
+    except portal.PortalError:
+        raise HTTPException(status_code=401, detail="Invalid or expired portal link")
+    db.commit()  # persists last_used_at
+    return PortalCustomerContext(token_id=token.id, organization_id=token.organization_id,
+                                 customer_id=token.customer_id, invoice_id=token.invoice_id)

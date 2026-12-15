@@ -9,7 +9,7 @@ from app.api.dependencies import DB, OrgContext, org_member
 from app.api.pagination import DEFAULT_LIMIT, MAX_LIMIT, paginate
 from app.api.v1.invoice_views import summarize
 from app.core import roles
-from app.models import Customer, Invoice, Organization, PortalToken
+from app.models import Customer, Invoice, Organization, PaymentAgreement, PortalToken
 from app.schemas.business import (
     InvoiceItemResponse,
     Page,
@@ -127,8 +127,13 @@ def _portal_view(db, token: PortalToken, invoices: list[Invoice]) -> list[dict]:
     org = db.get(Organization, token.organization_id)
     customer = db.get(Customer, token.customer_id)
     allowed = set(PortalInvoiceResponse.model_fields)
+    agreements = dict(db.execute(select(PaymentAgreement.invoice_id, PaymentAgreement.id).where(
+        PaymentAgreement.organization_id == token.organization_id,
+        PaymentAgreement.invoice_id.in_([i.id for i in invoices]),
+        PaymentAgreement.status == "accepted")).all()) if invoices else {}
     return [{**{k: v for k, v in row.items() if k in allowed},
-             "organization": {"name": org.name}, "customer_name": customer.name}
+             "organization": {"name": org.name}, "customer_name": customer.name,
+             "active_agreement_id": agreements.get(row["id"])}
             for row in summarize(db, token.organization_id, invoices)]
 
 
