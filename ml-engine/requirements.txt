@@ -1,0 +1,6 @@
+-e .
+pytest>=8,<10
+httpx>=0.28,<0.29
+jupyterlab>=4,<5
+ipykernel>=6,<8
+uvicorn>=0.30,<1
