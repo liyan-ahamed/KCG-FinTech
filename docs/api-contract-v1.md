@@ -1,6 +1,6 @@
-# CashBridge frontend API contract, Phase 1
+# CashBridge frontend API contract, v1
 
-All paths below are **planned**; Phase 1 registers no `/api/v1` business routes. The implemented HTTP routes are `/health`, `/health/ready` and `/health/db`. A planned route returns 404 until its workflow is implemented; the frontend must not treat it as a successful mock.
+**Phase 2 status:** authentication, organizations and memberships, customers, suppliers, invoices, the customer portal and audit-log reads are implemented; see [Implemented in Phase 2](#implemented-in-phase-2) and the generated [OpenAPI specification](openapi.json) (also served live at `/docs` and `/openapi.json`). Every other route in the table below is still **planned** and returns 404 until its workflow ships; the frontend must not treat it as a successful mock.
 
 Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR paise**, with `currency: "INR"` where supplied. IDs are UUID strings; times are ISO 8601 UTC and dates are `YYYY-MM-DD`. Errors use `{ "detail": "reason" }`; validation errors use FastAPI's 422 `detail` list. Paginated lists use `{ "items": [...], "next_cursor": null }`. `Authorization: Bearer <access_token>` is required unless marked public or portal. The token's user must have an active membership in the `organization_id` in the path. A route must enforce that membership in the database; JWT roles alone are insufficient. Owner/admin manage staff and approvals; accountant confirms financial records; staff can draft and view. All writes require audit entries.
 
@@ -70,3 +70,70 @@ Example reconciliation recommendation, including multiple invoice and no match s
 ```
 
 No match uses `candidates: []`. A recommendation does not alter money or status. Accountant confirmation invokes the backend allocation service and can fail with 409 for stale balances.
+
+## Implemented in Phase 2
+
+All paths are under `/api/v1`. "Member" means any active membership of `{org_id}`; membership is re-checked in the database on every request and non-members receive 404.
+
+Roles (stored value = business role): `owner` = business owner, `admin` = finance manager, `accountant`, `staff` = employee, `auditor` = read-only reviewer (new in Phase 2).
+
+| Access group | Roles |
+|---|---|
+| Read | owner, admin, accountant, staff, auditor |
+| Write | owner, admin, accountant, staff |
+| Finance | owner, admin, accountant |
+| Manage | owner, admin (only an owner may grant, change or remove owner access; the last owner cannot be removed or demoted) |
+| Audit read | owner, admin, auditor |
+
+| Method and path | Access | Notes |
+|---|---|---|
+| `POST /auth/register` | Public | `201 UserResponse`; 409 on duplicate email; email is lowercased; password 12–128 chars |
+| `POST /auth/login` | Public | `{access_token,refresh_token,token_type,expires_in}`; 401 `Invalid credentials` for any failure |
+| `POST /auth/refresh` | Public | Rotates the refresh token. Reusing a rotated token revokes the whole token family (401) |
+| `POST /auth/logout` | Bearer | `{refresh_token}` → 204; revokes that token family |
+| `GET /auth/me` | Bearer | |
+| `POST /organizations`, `GET /organizations` | Bearer | Creator becomes owner. List returns `{items,next_cursor}` with the caller's `role` per organization |
+| `GET /organizations/{org_id}` / `PATCH` | Read / Manage | `PATCH {name?,slug?}` |
+| `GET /organizations/{org_id}/memberships` | Read | `include_inactive` filter |
+| `POST /organizations/{org_id}/memberships` | Manage | `{user_id \| email, role}`; the user must already be registered |
+| `PATCH /organizations/{org_id}/memberships/{id}` | Manage | `{role}` |
+| `DELETE /organizations/{org_id}/memberships/{id}` | Manage | Deactivates (204); history is kept |
+| `GET /organizations/{org_id}/audit-logs` | Audit read | Filters `entity_type`, `entity_id`, `action` |
+| `GET/POST /organizations/{org_id}/customers` | Read / Write | Filters `q`, `archived`, `include_archived`; body `{name,email?,phone?,external_ref?,address?,gstin?}` |
+| `GET/PATCH /organizations/{org_id}/customers/{id}` | Read / Write | Response adds `balance{invoice_count,open_invoice_count,total_invoiced_paise,outstanding_paise,overdue_paise}` |
+| `POST /organizations/{org_id}/customers/{id}/archive` / `restore` | Finance | Archived records keep invoices and history but cannot receive new invoices |
+| `GET /organizations/{org_id}/customers/{id}/invoices` | Read | |
+| Same five routes under `/suppliers` | Same | Supplier balances cover payable invoices |
+| `GET/POST /organizations/{org_id}/invoices` | Read / Write | Filters `kind`, `status`, `payment_status`, `customer_id`, `supplier_id`, `q`, `due_from`, `due_to`, `overdue` |
+| `GET/PATCH /organizations/{org_id}/invoices/{id}` | Read / Write | Detail includes `items` and `payments`. `PATCH` is draft-only; `items` replaces all lines |
+| `POST /organizations/{org_id}/invoices/{id}/items` | Write | Draft only |
+| `PATCH/DELETE /organizations/{org_id}/invoices/{id}/items/{item_id}` | Write | Draft only; returns the recalculated invoice |
+| `POST /organizations/{org_id}/invoices/{id}/issue` | Write | Requires ≥1 item and total > 0; sets `issue_date` (if empty) and `issued_at` |
+| `POST /organizations/{org_id}/invoices/{id}/void` | Manage | `{reason}`; cancellation. 409 while active payment allocations exist |
+| `GET /organizations/{org_id}/invoices/{id}/payments` | Read | Allocation-based payment history |
+| `POST /organizations/{org_id}/invoices/{id}/portal-tokens` | Write | Invoice-scoped portal link; issued receivable invoices only |
+| `POST /organizations/{org_id}/customers/{id}/portal-tokens` | Write | Customer-scoped portal link (all of the customer's issued invoices) |
+| `GET /organizations/{org_id}/portal-tokens` | Read | Filters `customer_id`, `invoice_id`, `active`; never returns token values |
+| `POST /organizations/{org_id}/portal-tokens/{id}/revoke` | Write | Idempotent |
+| `GET /portal/invoices`, `GET /portal/invoices/{id}`, `GET /portal/invoices/{id}/payments` | Portal token | `X-Portal-Token` header |
+
+### Invoice amounts and statuses
+
+- Line: `gross = quantity × unit_price_paise`; `taxable = gross − discount_paise`; `tax_paise = round_half_up(taxable × tax_rate_bps / 10000)`; `line_total_paise = taxable + tax_paise`. Invoice `subtotal_paise`, `discount_paise`, `tax_paise` and `total_paise` are sums of the lines. Rounding happens per line, to the paise, half up.
+- `paid_paise` (active allocations), `adjustments_paise` (approved adjustments) and `outstanding_paise = total + adjustments − paid` are always derived and are not accepted in requests. Unknown fields in `PATCH` bodies are rejected with 422.
+- Three independent statuses: `status` (lifecycle `draft|issued|void`), `payment_status` (`unpaid|partially_paid|paid`, derived) and `dispute_status` (`none` or the latest dispute's status, derived). `is_overdue` is derived as well.
+
+### Customer portal
+
+Creating a portal token returns `{id, token, url, expires_at, ...}` once; only an HMAC of the token is stored. `expires_at` defaults to 14 days, must be at least 5 minutes and at most 90 days ahead. The shareable `url` is `{FRONTEND_URL}/portal#token=<token>`; the token is in the URL fragment so browsers never send it to servers or proxies. The portal page should read it from `location.hash` and send it as the `X-Portal-Token` header. Expired, revoked or unknown tokens return 401; invoices outside the token's scope, drafts, payables and other customers' invoices return 404. Portal responses exclude internal fields (organization and customer IDs, notes, creators).
+
+### Changes from the Phase 1 plan
+
+- Portal tokens may be invoice-scoped (new route `POST /invoices/{id}/portal-tokens`) in addition to the planned customer-scoped route; `expires_at` is optional.
+- Invoices gain `kind` (`receivable` default, or `payable` with `supplier_id`), `issue_date`, `notes`, amount breakdown fields and per-item `discount_paise` and `tax_rate_bps`. The planned create body still works unchanged.
+- Invoice responses add `payment_status`, `dispute_status`, `is_overdue`, `paid_paise`, `adjustments_paise`, `voided_at` and `void_reason`. `outstanding_paise` is also present on list items.
+- Token responses add `expires_in`. `POST /organizations/{org_id}/memberships` also accepts `email` instead of `user_id`.
+- New `auditor` role. Member lists, organization lists and portal invoice lists use the `{items,next_cursor}` envelope; organization and membership lists always return `next_cursor: null`.
+- Additional routes: organization `PATCH`, membership `PATCH`/`DELETE`, party archive/restore/invoices, invoice item routes, invoice payments, portal-token list/revoke, portal invoice payments and audit-log reads.
+
+Cursor pagination: pass `limit` (1–200, default 50) and the previous response's `next_cursor` as `cursor`. Write conflicts (duplicate numbers or slugs, illegal transitions, financial safeguards) return 409 `{detail}`.

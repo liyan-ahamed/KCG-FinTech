@@ -1,6 +1,6 @@
-# CashBridge — Phase 1 backend foundation
+# CashBridge — Phase 2 core business APIs
 
-The backend includes business database models, Pydantic schemas, reviewed migrations and financial allocation services. `/api/v1` business routes remain planned; see [the frontend API contract](docs/api-contract-v1.md). Frontend functionality and ML training are separate team work.
+The backend includes business database models, Pydantic schemas, reviewed migrations, financial allocation services and versioned `/api/v1` routes for authentication, organizations, memberships, customers, suppliers, invoices, the customer portal and audit logs. See [the frontend API contract](docs/api-contract-v1.md) and [the OpenAPI specification](docs/openapi.json). Payments (Razorpay), disputes, reconciliation and financing routes remain planned. Frontend functionality and ML training are separate team work.
 
 ## Prerequisites
 
@@ -36,11 +36,11 @@ Open http://localhost:3000. Set `NEXT_PUBLIC_API_URL` in `.env.local` if necessa
 
 ## Migrations
 
-Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply revisions `6741fdec40c9` and `2fbf5918aa8c`. These create 30 business tables without resetting data. For future changes, import models in `app/models/__init__.py`, generate and review a revision, then apply it with `alembic upgrade head`.
+Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply revisions `6741fdec40c9`, `2fbf5918aa8c` and `574a895d6b9b`. These create 30 business tables and the Phase 2 columns without resetting data. `python scripts/phase1_migration.py verify` (with `PYTHONPATH=.`) applies all revisions to the isolated test database and runs the drift check. For future changes, import models in `app/models/__init__.py`, generate and review a revision, then apply it with `alembic upgrade head`.
 
 ## Checks
 
-From `backend`: `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe -m ruff check .`. From `frontend`: `npm.cmd run lint` and `npm.cmd run build`.
+From `backend`: `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe -m ruff check .`. Database tests use the isolated database named by `CASHBRIDGE_TEST_DATABASE` (default `cashbridge_phase1_test_20261215`, created by the verify script) and roll back everything. Regenerate the OpenAPI file with `python scripts/export_openapi.py`. From `frontend`: `npm.cmd run lint` and `npm.cmd run build`.
 
 ## Infrastructure upgrade
 
@@ -49,4 +49,4 @@ The existing `backend/.env` is preserved. Add the missing values shown in `backe
 For Compose, copy the root `.env.example` to root `.env` and configure `DATABASE_URL` and `JWT_SIGNING_SECRET` without altering `backend/.env`. To use the existing host PostgreSQL, use `host.docker.internal` as host, ensure PostgreSQL permits the container connection, and run `docker compose up --build`. To use a separate container database, set `POSTGRES_PASSWORD`, set `DATABASE_URL` with host `postgres` and matching credentials, then run `docker compose --profile localdb up --build`. The container database has its own named volume and publishes no host PostgreSQL port. Percent-encode special characters in URL credentials. No migrations run at startup; after the database is ready, run `docker compose run --rm backend alembic upgrade head` once. Never run destructive volume cleanup against existing data.
 The dedicated migration task is `docker compose --profile tools run --rm migrate`. It is opt-in and never starts with API replicas. Set `BACKEND_PORT` and `FRONTEND_PORT` in root `.env` if local ports are occupied; set `NEXT_PUBLIC_API_URL` to the matching browser-visible API URL before building the frontend. Use `docker compose down` to stop containers while retaining database and Redis volumes. Docker Desktop must be running for build and startup.
 
-Frontend tests: `npm.cmd run test`, `npm.cmd run typecheck`, and `npx.cmd playwright install chromium` followed by `npm.cmd run test:e2e`. See [architecture](docs/architecture.md), [security](docs/security.md), [deployment](docs/deployment.md), and [responsible AI](docs/responsible-ai.md). Business HTTP routes, refresh rotation, webhook processing and deployment remain planned.
+Frontend tests: `npm.cmd run test`, `npm.cmd run typecheck`, and `npx.cmd playwright install chromium` followed by `npm.cmd run test:e2e`. See [architecture](docs/architecture.md), [security](docs/security.md), [deployment](docs/deployment.md), and [responsible AI](docs/responsible-ai.md). Payment, webhook, dispute, reconciliation and financing routes and deployment remain planned.

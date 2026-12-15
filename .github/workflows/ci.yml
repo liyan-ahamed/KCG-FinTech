@@ -39,6 +39,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://cashbridge_ci:ci_only_password@localhost:5432/cashbridge_ci
       REDIS_URL: redis://localhost:6379/0
+      CASHBRIDGE_TEST_DATABASE: cashbridge_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,6 +50,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m ruff check .
       - run: python -m alembic upgrade head
+      - run: python -m alembic check
       - run: python -m pytest
       - run: python -c "from app.db.session import check_database; from redis import Redis; check_database(); assert Redis.from_url('redis://localhost:6379/0').ping()"
   frontend:

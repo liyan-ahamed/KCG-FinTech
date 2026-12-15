@@ -1,7 +1,9 @@
+from collections.abc import Iterator
 from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 
@@ -24,3 +26,13 @@ def get_engine() -> Engine:
 def check_database() -> None:
     with get_engine().connect() as connection:
         connection.execute(text("SELECT 1"))
+
+
+def get_db() -> Iterator[Session]:
+    """Request-scoped session. Routes commit explicitly; anything uncommitted is rolled back."""
+    session = Session(get_engine(), expire_on_commit=False)
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()

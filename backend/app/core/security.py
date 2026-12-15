@@ -1,5 +1,8 @@
-"""Primitives only. Refresh rotation requires the durable design in docs/security.md."""
+"""Password, JWT and opaque-token primitives. Refresh rotation lives in app/services/auth.py."""
+import hmac
+import secrets
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from uuid import uuid4
 
 import jwt
@@ -56,3 +59,12 @@ def decode_token(token: str, expected_type: str = "access") -> dict:
             or not all(isinstance(role, str) for role in roles)):
         raise jwt.InvalidTokenError("Invalid token claims")
     return claims
+
+
+def hash_token(token: str) -> str:
+    """Keyed hash for refresh and portal tokens; only this digest is stored."""
+    return hmac.new(_key().encode(), token.encode(), sha256).hexdigest()
+
+
+def generate_opaque_token() -> str:
+    return secrets.token_urlsafe(32)

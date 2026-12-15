@@ -4,7 +4,12 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+Role = Literal["owner", "admin", "accountant", "staff", "auditor"]
+MAX_QUANTITY = 1_000_000
+MAX_UNIT_PRICE_PAISE = 10_000_000_000_000  # INR 100 billion; keeps totals within BIGINT.
 
 
 class Response(BaseModel):
@@ -19,9 +24,23 @@ class Money(BaseModel):
 
 
 class UserCreate(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
+    email: str = Field(min_length=3, max_length=320, pattern=EMAIL_PATTERN)
     full_name: str = Field(min_length=1, max_length=160)
-    password: str = Field(min_length=12)
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=1, max_length=4096)
 
 
 class UserResponse(Response):
@@ -34,6 +53,7 @@ class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
     token_type: Literal["bearer"] = "bearer"
+    expires_in: int = Field(description="Access token lifetime in seconds")
 
 
 class RefreshTokenResponse(Response):
@@ -47,66 +67,212 @@ class OrganizationCreate(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=100)
 
 
+class OrganizationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    slug: str | None = Field(default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=100)
+
+
 class OrganizationResponse(Response):
     name: str
     slug: str
     is_demo: bool
+    role: Role | None = Field(default=None, description="The caller's role in this organization")
 
 
 class MembershipCreate(BaseModel):
-    user_id: UUID
-    role: Literal["owner", "admin", "accountant", "staff"]
+    user_id: UUID | None = None
+    email: str | None = Field(default=None, max_length=320)
+    role: Role
+
+    @model_validator(mode="after")
+    def one_identifier(self):
+        if (self.user_id is None) == (self.email is None):
+            raise ValueError("Provide exactly one of user_id or email")
+        if self.email:
+            self.email = self.email.strip().lower()
+        return self
 
 
-class MembershipResponse(Response, MembershipCreate):
+class MembershipUpdate(BaseModel):
+    role: Role
+
+
+class MembershipResponse(Response):
     organization_id: UUID
+    user_id: UUID
+    role: Role
+    is_active: bool
+    email: str | None = None
+    full_name: str | None = None
 
 
 class PartyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    email: str | None = None
+    email: str | None = Field(default=None, max_length=320, pattern=EMAIL_PATTERN)
+    phone: str | None = Field(default=None, max_length=30)
     external_ref: str | None = Field(default=None, max_length=100)
+    address: str | None = Field(default=None, max_length=500)
+    gstin: str | None = Field(default=None, pattern=r"^[0-9A-Z]{15}$")
 
 
 class PartyUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    email: str | None = None
+    email: str | None = Field(default=None, max_length=320, pattern=EMAIL_PATTERN)
+    phone: str | None = Field(default=None, max_length=30)
+    external_ref: str | None = Field(default=None, max_length=100)
+    address: str | None = Field(default=None, max_length=500)
+    gstin: str | None = Field(default=None, pattern=r"^[0-9A-Z]{15}$")
 
 
 class CustomerCreate(PartyCreate):
-    phone: str | None = Field(default=None, max_length=30)
+    pass
 
 
-class CustomerResponse(Response, CustomerCreate):
+class SupplierCreate(PartyCreate):
+    pass
+
+
+class PartyResponse(Response, PartyCreate):
     organization_id: UUID
+    archived_at: datetime | None
+    updated_at: datetime
 
 
-class SupplierResponse(Response, PartyCreate):
-    organization_id: UUID
+class CustomerResponse(PartyResponse):
+    pass
+
+
+class SupplierResponse(PartyResponse):
+    pass
+
+
+class PartyBalance(BaseModel):
+    invoice_count: int
+    open_invoice_count: int
+    total_invoiced_paise: int
+    outstanding_paise: int
+    overdue_paise: int
+    currency: Literal["INR"] = "INR"
+
+
+class PartyDetailResponse(PartyResponse):
+    balance: PartyBalance
 
 
 class InvoiceItemCreate(BaseModel):
     description: str = Field(min_length=1, max_length=500)
-    quantity: int = Field(gt=0)
-    unit_price_paise: int = Field(ge=0)
+    quantity: int = Field(gt=0, le=MAX_QUANTITY)
+    unit_price_paise: int = Field(ge=0, le=MAX_UNIT_PRICE_PAISE)
+    discount_paise: int = Field(default=0, ge=0, description="Absolute line discount")
+    tax_rate_bps: int = Field(default=0, ge=0, le=10_000,
+                              description="Tax rate in basis points, e.g. 1800 = 18%")
+
+    @model_validator(mode="after")
+    def discount_within_line(self):
+        if self.discount_paise > self.quantity * self.unit_price_paise:
+            raise ValueError("discount_paise exceeds line amount")
+        return self
+
+
+class InvoiceItemUpdate(BaseModel):
+    description: str | None = Field(default=None, min_length=1, max_length=500)
+    quantity: int | None = Field(default=None, gt=0, le=MAX_QUANTITY)
+    unit_price_paise: int | None = Field(default=None, ge=0, le=MAX_UNIT_PRICE_PAISE)
+    discount_paise: int | None = Field(default=None, ge=0)
+    tax_rate_bps: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class InvoiceItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    description: str
+    quantity: int
+    unit_price_paise: int
+    discount_paise: int
+    tax_rate_bps: int
+    tax_paise: int
+    line_total_paise: int
+    position: int
 
 
 class InvoiceCreate(BaseModel):
-    customer_id: UUID
+    kind: Literal["receivable", "payable"] = "receivable"
+    customer_id: UUID | None = None
+    supplier_id: UUID | None = None
     number: str = Field(min_length=1, max_length=80)
+    issue_date: date | None = None
     due_date: date | None = None
-    items: list[InvoiceItemCreate] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=2000)
+    items: list[InvoiceItemCreate] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def party_matches_kind(self):
+        if self.kind == "receivable" and (self.customer_id is None or self.supplier_id):
+            raise ValueError("Receivable invoices require customer_id and no supplier_id")
+        if self.kind == "payable" and (self.supplier_id is None or self.customer_id):
+            raise ValueError("Payable invoices require supplier_id and no customer_id")
+        if self.issue_date and self.due_date and self.due_date < self.issue_date:
+            raise ValueError("due_date must not precede issue_date")
+        return self
+
+
+class InvoiceUpdate(BaseModel):
+    """Draft-only edits. Amounts and statuses are never client-writable."""
+    model_config = ConfigDict(extra="forbid")
+    customer_id: UUID | None = None
+    supplier_id: UUID | None = None
+    number: str | None = Field(default=None, min_length=1, max_length=80)
+    issue_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    items: list[InvoiceItemCreate] | None = Field(default=None, min_length=1, max_length=500,
+                                                  description="Replaces all items when given")
+
+
+class InvoiceVoid(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class InvoicePaymentEntry(BaseModel):
+    allocation_id: UUID
+    payment_id: UUID
+    amount_paise: int
+    allocation_status: Literal["active", "reversed"]
+    method: Literal["razorpay", "bank", "upi", "cash"]
+    payment_status: Literal["pending", "confirmed", "failed", "refunded"]
+    allocated_at: datetime
 
 
 class InvoiceResponse(Response):
     organization_id: UUID
-    customer_id: UUID
+    kind: Literal["receivable", "payable"]
+    customer_id: UUID | None
+    supplier_id: UUID | None
     number: str
+    issue_date: date | None
+    issued_at: datetime | None
     due_date: date | None
     status: Literal["draft", "issued", "void"]
+    payment_status: Literal["unpaid", "partially_paid", "paid"]
+    dispute_status: Literal["none", "open", "reviewing", "resolved", "rejected"]
+    is_overdue: bool
+    subtotal_paise: int = Field(ge=0)
+    discount_paise: int = Field(ge=0)
+    tax_paise: int = Field(ge=0)
     total_paise: int = Field(ge=0)
-    outstanding_paise: int = Field(ge=0)
+    adjustments_paise: int
+    paid_paise: int = Field(ge=0)
+    outstanding_paise: int
     currency: Literal["INR"] = "INR"
+    notes: str | None
+    voided_at: datetime | None
+    void_reason: str | None
+    updated_at: datetime
+
+
+class InvoiceDetailResponse(InvoiceResponse):
+    items: list[InvoiceItemResponse]
+    payments: list[InvoicePaymentEntry]
 
 
 class DocumentCreate(BaseModel):
@@ -121,14 +287,58 @@ class DocumentResponse(Response, DocumentCreate):
 
 
 class PortalTokenResponse(Response):
+    organization_id: UUID
     customer_id: UUID
+    invoice_id: UUID | None
     expires_at: datetime
     revoked_at: datetime | None
+    last_used_at: datetime | None
+    created_by: UUID | None
 
 
 class PortalTokenCreate(BaseModel):
-    customer_id: UUID
-    expires_at: datetime
+    expires_at: datetime | None = Field(
+        default=None, description="UTC expiry; defaults to 14 days, at most 90 days ahead")
+
+
+class PortalTokenIssued(PortalTokenResponse):
+    token: str = Field(description="Shown once; only its hash is stored")
+    url: str
+
+
+class PortalOrganization(BaseModel):
+    name: str
+
+
+class PortalPaymentEntry(BaseModel):
+    amount_paise: int
+    method: Literal["razorpay", "bank", "upi", "cash"]
+    paid_at: datetime
+
+
+class PortalInvoiceResponse(BaseModel):
+    id: UUID
+    number: str
+    issue_date: date | None
+    due_date: date | None
+    status: Literal["issued", "void"]
+    payment_status: Literal["unpaid", "partially_paid", "paid"]
+    dispute_status: Literal["none", "open", "reviewing", "resolved", "rejected"]
+    is_overdue: bool
+    subtotal_paise: int
+    discount_paise: int
+    tax_paise: int
+    total_paise: int
+    paid_paise: int
+    outstanding_paise: int
+    currency: Literal["INR"] = "INR"
+    organization: PortalOrganization
+    customer_name: str
+
+
+class PortalInvoiceDetailResponse(PortalInvoiceResponse):
+    items: list[InvoiceItemResponse]
+    payments: list[PortalPaymentEntry]
 
 
 class PaymentCreate(Money):
@@ -327,10 +537,15 @@ class FinancingOfferResponse(Response):
 
 
 class AuditLogResponse(Response):
-    organization_id: UUID
+    organization_id: UUID | None
     actor_id: UUID | None
     action: str
     entity_type: str
     entity_id: UUID
     before: dict | None
     after: dict | None
+
+
+class Page[T](BaseModel):
+    items: list[T]
+    next_cursor: str | None = None

@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -60,8 +61,10 @@ class Membership(TenantRecord):
     __tablename__ = "organization_memberships"
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     role: Mapped[str] = mapped_column(String(30))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     __table_args__ = (UniqueConstraint("organization_id", "user_id"),
-                      CheckConstraint("role IN ('owner','admin','accountant','staff')"),)
+                      CheckConstraint("role IN ('owner','admin','accountant','staff','auditor')",
+                                      name="ck_membership_role"),)
 
 
 class RefreshToken(Record):
@@ -70,6 +73,8 @@ class RefreshToken(Record):
     token_hash: Mapped[str] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    family_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
+    replaced_by_id: Mapped[UUID | None] = mapped_column(Uuid)
 
 
 class Customer(TenantRecord):
@@ -78,6 +83,9 @@ class Customer(TenantRecord):
     email: Mapped[str | None] = mapped_column(String(320))
     phone: Mapped[str | None] = mapped_column(String(30))
     external_ref: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(500))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "external_ref"),)
 
@@ -86,25 +94,48 @@ class Supplier(TenantRecord):
     __tablename__ = "suppliers"
     name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320))
+    phone: Mapped[str | None] = mapped_column(String(30))
     external_ref: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(500))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "external_ref"),)
 
 
 class Invoice(TenantRecord):
     __tablename__ = "invoices"
-    customer_id: Mapped[UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(20), default="receivable",
+                                      server_default=text("'receivable'"))
+    customer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    supplier_id: Mapped[UUID | None] = mapped_column(Uuid)
     number: Mapped[str] = mapped_column(String(80))
+    issue_date: Mapped[datetime | None] = mapped_column(Date)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_date: Mapped[datetime | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    subtotal_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    discount_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     total_paise: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
+    notes: Mapped[str | None] = mapped_column(String(2000))
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    void_reason: Mapped[str | None] = mapped_column(String(500))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
                                            ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "supplier_id"],
+                                           ["suppliers.organization_id", "suppliers.id"],
+                                           name="fk_invoices_org_supplier"),
                       UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "number"),
                       CheckConstraint("total_paise >= 0"),
+                      CheckConstraint("subtotal_paise >= 0 AND discount_paise >= 0 "
+                                      "AND tax_paise >= 0", name="ck_invoice_amounts"),
+                      CheckConstraint("(kind = 'receivable' AND customer_id IS NOT NULL "
+                                      "AND supplier_id IS NULL) OR (kind = 'payable' "
+                                      "AND supplier_id IS NOT NULL AND customer_id IS NULL)",
+                                      name="ck_invoice_kind_party"),
                       CheckConstraint("currency = 'INR'"),
                       CheckConstraint("status IN ('draft','issued','void')"),)
 
@@ -115,9 +146,18 @@ class InvoiceItem(TenantRecord):
     description: Mapped[str] = mapped_column(String(500))
     quantity: Mapped[int] = mapped_column(Integer)
     unit_price_paise: Mapped[int] = mapped_column(BigInteger)
+    discount_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    tax_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    line_total_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
-                      CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),)
+                      CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),
+                      CheckConstraint("discount_paise >= 0 AND tax_paise >= 0 "
+                                      "AND line_total_paise >= 0 AND tax_rate_bps >= 0 "
+                                      "AND tax_rate_bps <= 10000", name="ck_invoice_item_amounts"),
+                      Index("ix_invoice_items_invoice", "organization_id", "invoice_id"),)
 
 
 class FinancialDocument(TenantRecord):
@@ -136,11 +176,18 @@ class FinancialDocument(TenantRecord):
 class PortalToken(TenantRecord):
     __tablename__ = "portal_tokens"
     customer_id: Mapped[UUID] = mapped_column(Uuid)
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id",
+                                                    name="fk_portal_tokens_created_by"))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
-                                           ["customers.organization_id", "customers.id"]),)
+                                           ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "invoice_id"],
+                                           ["invoices.organization_id", "invoices.id"],
+                                           name="fk_portal_tokens_org_invoice"),)
 
 
 class Payment(TenantRecord):
@@ -389,8 +436,11 @@ class FinancingOffer(TenantRecord):
                       CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),)
 
 
-class AuditLog(TenantRecord):
+class AuditLog(Record):
     __tablename__ = "audit_logs"
+    # Nullable: authentication events (register, login) happen outside any organization.
+    organization_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("organizations.id"),
+                                                         index=True)
     actor_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     action: Mapped[str] = mapped_column(String(100))
     entity_type: Mapped[str] = mapped_column(String(100))

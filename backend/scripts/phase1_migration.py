@@ -1,6 +1,6 @@
-"""Create an isolated PostgreSQL database, then generate or verify Phase 1 migration.
+"""Create an isolated PostgreSQL database, then generate or verify migrations.
 
-Usage: python scripts/phase1_migration.py generate|verify
+Usage: python scripts/phase1_migration.py generate "message"|verify
 Never drops databases or records.
 """
 
@@ -32,7 +32,8 @@ def main() -> None:
     get_engine.cache_clear()
     config = Config("alembic.ini")
     if sys.argv[1] == "generate":
-        command.revision(config, message="initial business schema", autogenerate=True)
+        message = sys.argv[2] if len(sys.argv) > 2 else "business schema change"
+        command.revision(config, message=message, autogenerate=True)
     elif sys.argv[1] == "verify":
         command.upgrade(config, "head")
         import app.models  # noqa: F401
