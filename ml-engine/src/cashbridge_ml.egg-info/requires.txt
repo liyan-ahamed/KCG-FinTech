@@ -1,0 +1,15 @@
+numpy<3,>=2.2
+pandas<3,>=2.2.3
+scikit-learn<2,>=1.6
+xgboost<4,>=3
+rapidfuzz<4,>=3.10
+matplotlib<4,>=3.10
+joblib<2,>=1.4
+fastapi<1,>=0.115
+pydantic<3,>=2.10
+
+[documents]
+paddlepaddle==3.3.1
+paddleocr<4,>=3.3
+pypdf<7,>=5
+reportlab<5,>=4

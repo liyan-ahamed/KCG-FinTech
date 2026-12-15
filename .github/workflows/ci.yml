@@ -48,11 +48,27 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
+      # The trained ML engine, so tests/test_ml_engine_integration.py runs instead of skipping.
+      - run: python -m pip install -e ../ml-engine pypdf
       - run: python -m ruff check .
       - run: python -m alembic upgrade head
       - run: python -m alembic check
       - run: python -m pytest
       - run: python -c "from app.db.session import check_database; from redis import Redis; check_database(); assert Redis.from_url('redis://localhost:6379/0').ping()"
+  ml-engine:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ml-engine/pyproject.toml
+      - run: python -m pip install -e . pytest httpx pypdf reportlab
+      - run: python -m pytest -q
   frontend:
     runs-on: ubuntu-latest
     defaults:

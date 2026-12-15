@@ -1,0 +1,19 @@
+Metadata-Version: 2.4
+Name: cashbridge-ml
+Version: 0.1.0
+Summary: CPU-based reconciliation tools for CashBridge
+Requires-Python: <3.14,>=3.12
+Requires-Dist: numpy<3,>=2.2
+Requires-Dist: pandas<3,>=2.2.3
+Requires-Dist: scikit-learn<2,>=1.6
+Requires-Dist: xgboost<4,>=3
+Requires-Dist: rapidfuzz<4,>=3.10
+Requires-Dist: matplotlib<4,>=3.10
+Requires-Dist: joblib<2,>=1.4
+Requires-Dist: fastapi<1,>=0.115
+Requires-Dist: pydantic<3,>=2.10
+Provides-Extra: documents
+Requires-Dist: paddlepaddle==3.3.1; extra == "documents"
+Requires-Dist: paddleocr<4,>=3.3; extra == "documents"
+Requires-Dist: pypdf<7,>=5; extra == "documents"
+Requires-Dist: reportlab<5,>=4; extra == "documents"

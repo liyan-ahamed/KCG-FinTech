@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cashbridge-ml"
 version = "0.1.0"
 description = "CPU-based reconciliation tools for CashBridge"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "numpy>=2.2,<3",
     "pandas>=2.2.3,<3",
