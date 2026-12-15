@@ -63,6 +63,23 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_use_tls: bool = True
     email_from: str | None = None
+    # Phase 5: reconciliation, external payments and document intelligence.
+    # Durable document storage shared by every API replica: "database" (PostgreSQL blobs,
+    # default) or "filesystem" (single-node development only, DOCUMENT_STORAGE_DIR).
+    document_storage_backend: str = "database"
+    max_statement_upload_bytes: int = 5 * 1024 * 1024
+    max_statement_rows: int = 20_000
+    # Teammate-supplied integrations, loaded as "package.module:factory". Empty = unavailable,
+    # and the deterministic baseline is used and reported as a fallback.
+    reconciliation_model_entrypoint: str | None = None
+    reconciliation_model_path: str | None = None
+    duplicate_detector_entrypoint: str | None = None
+    document_extractor_entrypoint: str | None = None
+    reconciliation_date_window_days: int = 45
+    reconciliation_max_candidates: int = 5
+    # Model scores are only presented as probabilities when calibration has been verified.
+    reconciliation_model_calibrated: bool = False
+    three_way_price_tolerance_bps: int = 0
 
 
 @lru_cache

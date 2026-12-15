@@ -5,8 +5,12 @@ Instalment status is derived from allocations by services.instalments.sync_agree
 
 TRANSITIONS = {
     "invoice": {"draft": {"issued", "void"}, "issued": {"void"}, "void": set()},
-    "payment": {"pending": {"confirmed", "failed"}, "confirmed": {"refunded"},
-                "failed": set(), "refunded": set()},
+    # Phase 5: pending cash/cheque/submission payments can be cancelled (rejected, bounced);
+    # a confirmed bank-statement or cash payment recorded in error is cancelled by an audited
+    # reversal that keeps its rows. Razorpay payments are only ever refunded.
+    "payment": {"pending": {"confirmed", "failed", "cancelled"},
+                "confirmed": {"refunded", "cancelled"},
+                "failed": set(), "refunded": set(), "cancelled": set()},
     "dispute": {"open": {"reviewing", "awaiting_customer", "resolved", "rejected"},
                 "reviewing": {"awaiting_customer", "resolved", "rejected"},
                 "awaiting_customer": {"reviewing", "resolved", "rejected"},
