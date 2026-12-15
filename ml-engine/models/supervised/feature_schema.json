@@ -1,0 +1,17 @@
+[
+  "name_similarity",
+  "name_tfidf_cosine",
+  "amount_difference_paise",
+  "relative_amount_difference",
+  "exact_amount",
+  "payment_balance_ratio",
+  "invoice_age_days",
+  "days_from_due",
+  "reference_similarity",
+  "exact_reference",
+  "known_payer_match",
+  "documented_adjustment_match",
+  "verified_line_count",
+  "mean_verified_invoice_age_days",
+  "mean_verified_cash_paise"
+]

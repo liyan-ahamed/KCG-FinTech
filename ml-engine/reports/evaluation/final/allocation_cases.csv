@@ -1,0 +1,10 @@
+transaction_id,status,exact_allocation,correct_combination,incorrect_allocation,unallocated_correct,financial_consistency
+TX-2322139725BE41AB096A5828,unmatched transaction,True,True,False,True,True
+TX-534F2009D0081D5490F82BBF,ambiguous match,True,True,False,True,True
+TX-488516082AC8A88E49E60B65,suggested match,True,True,False,True,True
+TX-F47D094CAF33E7955E8E23BE,suggested match,True,True,False,True,True
+TX-3644A2ADDDF8C594C9C63A43,suggested match,True,True,False,True,True
+TX-C720B61E81DB39422637D216,duplicate transaction,True,True,False,True,True
+TX-D1F7923631173FE966372A62,suggested match,True,True,False,True,True
+TX-BDD84B2EA0D327BFA18D0E36,suggested match,True,True,False,True,True
+TX-62817ABAC70BFF8419DAEB95,suggested match,True,True,False,True,True

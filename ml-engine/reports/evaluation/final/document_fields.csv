@@ -1,0 +1,19 @@
+document,field,expected,actual,correct,seconds
+invoice_scanned.pdf,invoice_number,INV-2048,INV-2048,True,5.131496083000457
+invoice_scanned.pdf,invoice_date,2025-06-05,2025-06-05,True,5.131496083000457
+invoice_scanned.pdf,supplier_name,Neel Packaging,Neel Packaging,True,5.131496083000457
+invoice_scanned.pdf,customer_name,Tara Retail,Tara Retail,True,5.131496083000457
+invoice_scanned.pdf,gstin,27ABCDE1234F1Z5,27ABCDE1234F1Z5,True,5.131496083000457
+invoice_scanned.pdf,total_invoice_amount_paise,590000,590000,True,5.131496083000457
+invoice_scanned.png,invoice_number,INV-2048,INV-2048,True,4.046093750001091
+invoice_scanned.png,invoice_date,2025-06-05,2025-06-05,True,4.046093750001091
+invoice_scanned.png,supplier_name,Neel Packaging,Neel Packaging,True,4.046093750001091
+invoice_scanned.png,customer_name,Tara Retail,Tara Retail,True,4.046093750001091
+invoice_scanned.png,gstin,27ABCDE1234F1Z5,27ABCDE1234F1Z5,True,4.046093750001091
+invoice_scanned.png,total_invoice_amount_paise,590000,590000,True,4.046093750001091
+invoice_scanned.jpg,invoice_number,INV-2048,INV-2048,True,4.055294917001447
+invoice_scanned.jpg,invoice_date,2025-06-05,2025-06-05,True,4.055294917001447
+invoice_scanned.jpg,supplier_name,Neel Packaging,Neel Packaging,True,4.055294917001447
+invoice_scanned.jpg,customer_name,Tara Retail,Tara Retail,True,4.055294917001447
+invoice_scanned.jpg,gstin,27ABCDE1234F1Z5,27ABCDE1234F1Z5,True,4.055294917001447
+invoice_scanned.jpg,total_invoice_amount_paise,590000,590000,True,4.055294917001447

@@ -1,0 +1,74 @@
+{
+  "amount": {
+    "processing_seconds": 0.6560837910001283,
+    "transactions_per_second": 18290.346697496225,
+    "all": {
+      "transactions": 10986,
+      "top_1_accuracy": 0.5082798592423928,
+      "precision": 1.0,
+      "recall": 0.5071413785965638,
+      "f1": 0.6729844801538251,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.001001274349171673,
+      "candidate_retrieval_recall": 0.9994277539341917
+    },
+    "straightforward": {
+      "transactions": 4229,
+      "top_1_accuracy": 0.7448569401749823,
+      "precision": 1.0,
+      "recall": 0.7446204776542918,
+      "f1": 0.8536188669015994,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.00023646252069047056,
+      "candidate_retrieval_recall": 1.0
+    },
+    "ambiguous": {
+      "transactions": 6757,
+      "top_1_accuracy": 0.3241303147432358,
+      "precision": 1.0,
+      "recall": 0.32228971102521625,
+      "f1": 0.4874721603563474,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.001479946721918011,
+      "candidate_retrieval_recall": 0.9990409207161125
+    },
+    "excluded_razorpay": 742,
+    "duplicates": 272
+  },
+  "rules": {
+    "processing_seconds": 1.0636928329986404,
+    "transactions_per_second": 11281.4523401187,
+    "all": {
+      "transactions": 10986,
+      "top_1_accuracy": 0.887186917822397,
+      "precision": 1.0,
+      "recall": 0.7269716414820948,
+      "f1": 0.8419033920652044,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.3203167667941016,
+      "candidate_retrieval_recall": 0.9994277539341917
+    },
+    "straightforward": {
+      "transactions": 4229,
+      "top_1_accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 0.8820052021754552,
+      "f1": 0.9373036813670059,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.1179947978245448,
+      "candidate_retrieval_recall": 1.0
+    },
+    "ambiguous": {
+      "transactions": 6757,
+      "top_1_accuracy": 0.7993741947358733,
+      "precision": 1.0,
+      "recall": 0.6062948647156268,
+      "f1": 0.7548985905809557,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.44694391001923933,
+      "candidate_retrieval_recall": 0.9990409207161125
+    },
+    "excluded_razorpay": 742,
+    "duplicates": 272
+  }
+}
