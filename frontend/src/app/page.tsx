@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { isHealthy } from "../lib/health";
 
 const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 type Status = "Checking" | "Connected" | "Unavailable";
@@ -13,7 +14,7 @@ export default function Home() {
       try {
         const response = await fetch(`${api}${path}`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
         const body = await response.json();
-        update(response.ok && body.status === "ok" ? "Connected" : "Unavailable");
+        update(isHealthy(response.status, body) ? "Connected" : "Unavailable");
       } catch {
         update("Unavailable");
       }

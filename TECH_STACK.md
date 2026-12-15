@@ -6,5 +6,7 @@
 - Pydantic Settings loads environment configuration; Python venv isolates dependencies.
 - Pytest and HTTPX support backend tests; Ruff checks Python code.
 - Razorpay is reserved for future integration; no payment code is present.
+- Docker Compose runs the API, frontend, Redis and Celery worker. PostgreSQL can remain on the host through `host.docker.internal` or run in a separate optional container with a persistent volume. A one-shot Alembic service applies migrations under operator control.
+- JWT and Argon2id are authentication primitives only; Redis and Celery prepare future asynchronous work. Docker Compose is for local development. OpenTelemetry tracing is optional and disabled by default. Vitest and Playwright provide frontend test infrastructure.
 
 Python dependencies are pinned in `backend/requirements.txt`; npm versions are locked in `frontend/package-lock.json`.

@@ -14,7 +14,11 @@ def get_engine() -> Engine:
     url = make_url(database_url.get_secret_value())
     if url.drivername != "postgresql+psycopg":
         raise ValueError("DATABASE_URL must use postgresql+psycopg")
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+    engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+    if get_settings().otel_enabled:
+        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+        SQLAlchemyInstrumentor().instrument(engine=engine)
+    return engine
 
 
 def check_database() -> None:

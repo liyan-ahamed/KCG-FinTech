@@ -11,6 +11,15 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       postgres:
         image: postgres:16
         env:
@@ -29,6 +38,7 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: postgresql+psycopg://cashbridge_ci:ci_only_password@localhost:5432/cashbridge_ci
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,6 +50,7 @@ jobs:
       - run: python -m ruff check .
       - run: python -m alembic upgrade head
       - run: python -m pytest
+      - run: python -c "from app.db.session import check_database; from redis import Redis; check_database(); assert Redis.from_url('redis://localhost:6379/0').ping()"
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -55,4 +66,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      - run: npm run test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --project=chromium
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t cashbridge-backend:ci ./backend
+      - run: docker build -t cashbridge-frontend:ci ./frontend

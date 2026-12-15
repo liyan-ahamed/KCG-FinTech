@@ -1,0 +1,9 @@
+# Deployment and operations
+
+No hosting provider, deployment credentials, protected environment approvals or production release workflow are configured. `deploy.yml` is a deliberately failing manual placeholder; it never deploys. Configure the GitHub `production` environment with required reviewers and restricted branches in repository settings, and use environment-scoped secrets before replacing it with provider-specific steps. Repository YAML alone cannot enforce reviewer approvals.
+
+The eventual deployment pipeline must build and pin immutable images, acquire a deployment-level concurrency lock, run `alembic upgrade head` once as a dedicated release job using a restricted migration account, fail the deployment if it fails, then deploy API and worker replicas and verify `/health/ready` and frontend HTTPS health. Avoid schema changes that break rolling upgrades; plan rollback and backups. Never run migrations independently on each API replica or in ordinary CI against production.
+
+Terminate HTTPS at a trusted ingress, restrict databases and Redis to private networks, use authenticated encrypted managed Redis, least-privilege identities and managed secrets. The included Compose configuration is for local development, not a production topology. `NEXT_PUBLIC_API_URL` is baked into the browser bundle at build time and must be a public HTTPS API origin in production. Configure CORS to the exact frontend origins.
+
+Set backup schedules, retention, encryption and monitoring for PostgreSQL, maintain point-in-time recovery where available, and regularly test restores to an isolated environment. Do not treat Redis persistence as a substitute for PostgreSQL durability. Choose an India region, preferably Mumbai, after verifying provider availability, recovery locations, logs, backups and third-party data flows. Review capacity, alerting, secret rotation and incident response before launch.

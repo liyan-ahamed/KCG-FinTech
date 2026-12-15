@@ -1,0 +1,16 @@
+name: Deployment preparation (disabled)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deployment-not-configured:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Stop until a deployment provider is configured
+        run: |
+          echo "Deployment is not configured. See docs/deployment.md."
+          exit 1
