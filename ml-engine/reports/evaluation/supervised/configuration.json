@@ -1,0 +1,49 @@
+{
+  "selected": "xgboost_2",
+  "candidates": [
+    {
+      "n_estimators": 160,
+      "max_depth": 4,
+      "learning_rate": 0.08,
+      "min_child_weight": 4
+    },
+    {
+      "n_estimators": 240,
+      "max_depth": 5,
+      "learning_rate": 0.05,
+      "min_child_weight": 8
+    },
+    {
+      "n_estimators": 200,
+      "max_depth": 3,
+      "learning_rate": 0.1,
+      "min_child_weight": 3
+    }
+  ],
+  "class_weight": 32.09315657470441,
+  "boundaries": {
+    "train_before": "2026-01-11",
+    "validation_before": "2026-04-16",
+    "unseen_business": "B0010"
+  },
+  "random_seed": 42,
+  "validation": {
+    "logistic": {
+      "pr_auc": 0.9039739111579501,
+      "fit_seconds": 0.3653297910004767
+    },
+    "xgboost_0": {
+      "pr_auc": 0.963364840861259,
+      "fit_seconds": 0.4732829999993555
+    },
+    "xgboost_1": {
+      "pr_auc": 0.9623373180254293,
+      "fit_seconds": 0.7518672910009627
+    },
+    "xgboost_2": {
+      "pr_auc": 0.96566928112009,
+      "fit_seconds": 0.5920167500007665
+    }
+  },
+  "threshold_policy": "validation transaction F1; score is uncalibrated"
+}

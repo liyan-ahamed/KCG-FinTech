@@ -90,6 +90,10 @@ services:
     build: ./backend
     command: ["celery", "-A", "app.worker:celery_app", "beat", "--loglevel=INFO",
               "--schedule=/tmp/celerybeat-schedule"]
+    # The image healthcheck probes the API port, which beat does not serve. Beat has no ping;
+    # its liveness shows as outbox dispatch lag (pending events older than a few seconds).
+    healthcheck:
+      disable: true
     environment: *backend_env
     networks: [internal]
     depends_on:
@@ -112,6 +116,8 @@ services:
     profiles: ["tools"]
     build: ./backend
     command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true  # one-shot task; the image healthcheck probes the API port
     environment: *backend_env
     networks: [internal]
     depends_on:

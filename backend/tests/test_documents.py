@@ -1,5 +1,5 @@
-"""Financial documents stored in PostgreSQL: upload, metadata, viewing, downloading,
-content validation, size limits, RBAC, tenant isolation, portal scope and the OCR interface."""
+"""Financial documents in durable shared storage: upload, metadata, viewing, downloading,
+content validation, size limits, RBAC, tenant isolation, portal scope and checksum reads."""
 
 import hashlib
 import io
@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from app.models import AuditLog, FinancialDocument, Membership, Payment, User
+from app.models import AuditLog, DocumentBlob, FinancialDocument, Membership, Payment, User
 from app.models.business import MAX_DOCUMENT_BYTES
 from tests.conftest import portal_headers
 
@@ -64,10 +64,11 @@ def test_upload_supported_formats_stored_in_database(client, session, world, ful
     assert body["sha256"] == hashlib.sha256(file[1]).hexdigest()
     assert body["organization_id"] == str(world.org_id)
     assert body["uploaded_by"] == str(world.users["staff"])
-    assert body["uploaded_at"] and body["content_available"] is True
-    assert "content" not in body
+    assert body["uploaded_at"] and "content" not in body
     stored = session.get(FinancialDocument, body["id"])
-    assert stored.content == file[1] and stored.storage_key is None
+    assert stored.storage_key == f"db:{world.org_id}/{stored.id}"
+    blob = session.scalar(select(DocumentBlob).where(DocumentBlob.storage_key == stored.storage_key))
+    assert bytes(blob.content) == file[1] and blob.organization_id == world.org_id
 
 
 def test_declared_type_is_ignored_when_generic_but_detected_type_stored(client, world,
@@ -157,13 +158,13 @@ def test_associations(client, session, world, full_limit):
     assert foreign_invoice.status_code == 404
     evidence = upload(client, world, ("e.pdf", PDF, "application/pdf"),
                       document_type="dispute_evidence")
-    assert evidence.status_code == 400
+    assert evidence.status_code == 422  # only through the dispute routes
     payment = Payment(organization_id=world.org_id, customer_id=world.customer_id,
                       amount_paise=5_000, method="upi", status="confirmed",
                       external_reference=f"UPI-{uuid4().hex}")
     session.add(payment)
     session.commit()
-    proof = upload(client, world, ("proof.png", PNG, "image/png"), document_type="payment_proof",
+    proof = upload(client, world, ("proof.png", PNG, "image/png"), document_type="payment_receipt",
                    invoice_id="", payment_id=str(payment.id))
     assert proof.status_code == 201, proof.text
     assert proof.json()["payment_id"] == str(payment.id) and proof.json()["invoice_id"] is None
@@ -267,18 +268,15 @@ def test_dispute_documents_shared_with_customer(client, session, world, full_lim
                       headers=other).status_code == 404
 
 
-def test_ocr_interface_reads_bytes_per_organization(client, session, world, full_limit):
-    from app.integrations.ocr import load_for_ocr, pending_documents
+def test_service_reads_bytes_per_organization(client, session, world, full_limit):
     from app.services.common import NotFound
+    from app.services.documents import load_content
     document_id = upload(client, world, ("scan.png", PNG, "image/png")).json()["id"]
-    pending = pending_documents(session, world.org_id, document_types=["invoice"])
-    assert [str(item.id) for item in pending] == [document_id]
-    loaded = load_for_ocr(session, world.org_id, pending[0].id)
-    assert loaded.content == PNG and loaded.content_type == "image/png"
-    assert loaded.sha256 == hashlib.sha256(PNG).hexdigest()
+    document, content = load_content(session, world.org_id, document_id)
+    assert content == PNG and document.content_type == "image/png"
+    assert document.sha256 == hashlib.sha256(PNG).hexdigest()
     with pytest.raises(NotFound):
-        load_for_ocr(session, world.other_org_id, pending[0].id)
-    assert pending_documents(session, world.other_org_id) == []
+        load_content(session, world.other_org_id, document_id)
 
 
 def test_tampered_bytes_fail_integrity_check(client, session, world, full_limit):

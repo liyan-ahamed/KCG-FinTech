@@ -1,0 +1,178 @@
+{
+  "hybrid": {
+    "test": {
+      "all": {
+        "transactions": 1197,
+        "positive_transactions": 1197,
+        "precision": 1.0,
+        "recall": 0.731829573934837,
+        "f1": 0.8451519536903038,
+        "top1_accuracy": 0.9674185463659147,
+        "top3_candidate_recall": 0.9983291562238931,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.2681704260651629,
+        "recommendation_coverage": 1.0
+      },
+      "straightforward": {
+        "transactions": 496,
+        "positive_transactions": 496,
+        "precision": 1.0,
+        "recall": 0.907258064516129,
+        "f1": 0.9513742071881607,
+        "top1_accuracy": 1.0,
+        "top3_candidate_recall": 1.0,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.09274193548387097,
+        "recommendation_coverage": 1.0
+      },
+      "ambiguous": {
+        "transactions": 701,
+        "positive_transactions": 701,
+        "precision": 1.0,
+        "recall": 0.6077032810271041,
+        "f1": 0.7559893522626442,
+        "top1_accuracy": 0.9443651925820257,
+        "top3_candidate_recall": 0.9971469329529244,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.39229671897289586,
+        "recommendation_coverage": 1.0
+      },
+      "processing_seconds_including_retrieval": 1.6224506669987022
+    },
+    "unseen_business": {
+      "all": {
+        "transactions": 1110,
+        "positive_transactions": 976,
+        "precision": 1.0,
+        "recall": 0.7161885245901639,
+        "f1": 0.8346268656716417,
+        "top1_accuracy": 0.9610655737704918,
+        "top3_candidate_recall": 0.9948770491803278,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.24954954954954955,
+        "recommendation_coverage": 0.8792792792792793
+      },
+      "straightforward": {
+        "transactions": 450,
+        "positive_transactions": 450,
+        "precision": 1.0,
+        "recall": 0.8733333333333333,
+        "f1": 0.9323843416370107,
+        "top1_accuracy": 1.0,
+        "top3_candidate_recall": 1.0,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.12666666666666668,
+        "recommendation_coverage": 1.0
+      },
+      "ambiguous": {
+        "transactions": 660,
+        "positive_transactions": 526,
+        "precision": 1.0,
+        "recall": 0.5817490494296578,
+        "f1": 0.735576923076923,
+        "top1_accuracy": 0.9277566539923955,
+        "top3_candidate_recall": 0.9904942965779467,
+        "false_matching_rate": 0.0,
+        "manual_review_rate": 0.3333333333333333,
+        "recommendation_coverage": 0.796969696969697
+      },
+      "processing_seconds_including_retrieval": 1.5056847089999792
+    }
+  },
+  "allocation": {
+    "cases": 9,
+    "allocatable_cases": 7,
+    "exact_allocation_accuracy": 1.0,
+    "correct_invoice_combination_rate": 1.0,
+    "incorrect_allocation_rate": 0.0,
+    "unallocated_amount_accuracy": 1.0,
+    "financial_consistency_rate": 1.0
+  },
+  "documents": {
+    "field_accuracy": 1.0,
+    "measured_fields": 18,
+    "missing_field_detection": 1.0,
+    "document_processing_seconds": {
+      "invoice_scanned.jpg": 4.055294917001447,
+      "invoice_scanned.pdf": 5.131496083000457,
+      "invoice_scanned.png": 4.046093750001091
+    },
+    "duplicate_precision": 1.0,
+    "duplicate_recall": 1.0,
+    "duplicate_cases": 3,
+    "three_way_discrepancy_accuracy": 1.0,
+    "three_way_cases": 2
+  },
+  "comparable_approaches": [
+    {
+      "method": "amount",
+      "segment": "all",
+      "transactions": 1197,
+      "positive_transactions": 1197,
+      "precision": 1.0,
+      "recall": 0.5413533834586466,
+      "f1": 0.7024390243902439,
+      "top1_accuracy": 0.5413533834586466,
+      "top3_candidate_recall": 0.5413533834586466,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.0,
+      "recommendation_coverage": 0.5413533834586466
+    },
+    {
+      "method": "hybrid",
+      "segment": "all",
+      "transactions": 1197,
+      "positive_transactions": 1197,
+      "precision": 1.0,
+      "recall": 0.731829573934837,
+      "f1": 0.8451519536903038,
+      "top1_accuracy": 0.9674185463659147,
+      "top3_candidate_recall": 0.9983291562238931,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.2681704260651629,
+      "recommendation_coverage": 1.0
+    },
+    {
+      "method": "logistic",
+      "segment": "all",
+      "transactions": 1197,
+      "positive_transactions": 1197,
+      "precision": 0.984504132231405,
+      "recall": 0.7961570593149541,
+      "f1": 0.8803695150115474,
+      "top1_accuracy": 0.8913951545530493,
+      "top3_candidate_recall": 0.9365079365079365,
+      "false_matching_rate": 0.012531328320802004,
+      "manual_review_rate": 0.19131161236424393,
+      "recommendation_coverage": 1.0
+    },
+    {
+      "method": "rules",
+      "segment": "all",
+      "transactions": 1197,
+      "positive_transactions": 1197,
+      "precision": 1.0,
+      "recall": 0.731829573934837,
+      "f1": 0.8451519536903038,
+      "top1_accuracy": 0.8955722639933166,
+      "top3_candidate_recall": 0.9715956558061821,
+      "false_matching_rate": 0.0,
+      "manual_review_rate": 0.2681704260651629,
+      "recommendation_coverage": 1.0
+    },
+    {
+      "method": "xgboost",
+      "segment": "all",
+      "transactions": 1197,
+      "positive_transactions": 1197,
+      "precision": 0.99800796812749,
+      "recall": 0.8370927318295739,
+      "f1": 0.9104952294411631,
+      "top1_accuracy": 0.9674185463659147,
+      "top3_candidate_recall": 0.9983291562238931,
+      "false_matching_rate": 0.001670843776106934,
+      "manual_review_rate": 0.16123642439431912,
+      "recommendation_coverage": 1.0
+    }
+  ]
+}

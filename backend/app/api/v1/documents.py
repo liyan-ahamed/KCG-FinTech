@@ -2,8 +2,8 @@
 
 Staff routes check active membership of `{org_id}` in the database (non-members get 404).
 Portal routes use the X-Portal-Token header and only reach the token's customer (and invoice,
-when invoice-scoped). File bytes are stored in PostgreSQL and are only returned by the
-`/content` and `/download` routes, never inside JSON.
+when invoice-scoped). File bytes live in durable shared storage (app.integrations.storage)
+and are only returned by the `/content` and `/download` routes, never inside JSON.
 """
 
 from typing import Annotated, Literal
@@ -17,10 +17,15 @@ from app.api.dependencies import DB, OrgContext, PortalCustomerContext, org_memb
 from app.api.v1.resolution_common import Limit, paginate, read_upload, upload_limit
 from app.core import roles
 from app.models import Dispute, FinancialDocument, Invoice
-from app.schemas.resolution import DocumentResponse, DocumentType, Page, StaffDocumentResponse
+from app.schemas.resolution import (
+    DocumentResponse,
+    DocumentType,
+    Page,
+    StaffDocumentResponse,
+    UploadDocumentType,
+)
 from app.services import audit
 from app.services import documents as service
-from app.services.common import BadRequest
 from app.services.portal import VISIBLE_STATUSES, portal_invoice
 
 staff_router = APIRouter(prefix="/organizations/{org_id}/documents", tags=["documents"])
@@ -29,7 +34,7 @@ portal_router = APIRouter(prefix="/portal/documents", tags=["customer-portal"])
 Reader = Annotated[OrgContext, Depends(org_member(*roles.READ))]
 Writer = Annotated[OrgContext, Depends(org_member(*roles.WRITE))]
 Portal = Annotated[PortalCustomerContext, Depends(portal_customer)]
-CustomerDocumentType = Literal["purchase_order", "delivery_receipt", "payment_proof", "other"]
+CustomerDocumentType = Literal["purchase_order", "delivery_receipt", "payment_receipt", "other"]
 AUDIT_FIELDS = ("filename", "content_type", "size_bytes", "sha256", "document_type",
                 "invoice_id", "payment_id", "dispute_id", "source")
 
@@ -49,29 +54,29 @@ def _file_response(db, organization_id: UUID, document_id: UUID, statement: Sele
                "Content-Disposition": f'{disposition}; filename="{metadata.filename}"'}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    loaded = service.load_content(db, organization_id, document_id, statement)
-    return Response(content=loaded.content, media_type=loaded.content_type, headers=headers)
+    document, content = service.load_content(db, organization_id, document_id, statement)
+    return Response(content=content, media_type=document.content_type, headers=headers)
 
 
 # Staff ----------------------------------------------------------------------------------------
 
 @staff_router.post("", response_model=StaffDocumentResponse, status_code=201)
 def upload_document(ctx: Writer, db: DB, file: Annotated[UploadFile, File()],
-                    document_type: Annotated[DocumentType, Form()] = "other",
+                    document_type: Annotated[UploadDocumentType, Form()] = "other",
                     invoice_id: Annotated[UUID | None, Form()] = None,
                     payment_id: Annotated[UUID | None, Form()] = None):
     """Upload a PNG, JPG/JPEG, WebP or PDF (max 5 MB) and link it to an invoice and/or
-    payment. Purchase orders, delivery receipts and invoice copies require `invoice_id`;
-    payment proofs require `payment_id` or `invoice_id`. Dispute evidence is uploaded through
-    `POST /organizations/{org_id}/disputes/{id}/documents` so the dispute thread records it."""
-    if document_type == "dispute_evidence":
-        raise BadRequest("Upload dispute evidence through the dispute's documents route")
+    payment. Invoice copies, purchase orders, delivery receipts and credit notes require
+    `invoice_id`; payment receipts require `payment_id` or `invoice_id`. Dispute evidence is
+    uploaded through `POST /organizations/{org_id}/disputes/{id}/documents` so the dispute
+    thread records it; documents for OCR extraction through `POST .../document-extractions`."""
+    service.require_links(document_type, service.DocumentLinks(invoice_id=invoice_id,
+                                                               payment_id=payment_id))
     content = read_upload(file)
     document = service.store_document(
-        db, ctx.organization_id, filename=file.filename, content_type=file.content_type,
-        content=content, source="staff", uploaded_by=ctx.user_id, document_type=document_type,
-        links=service.DocumentLinks(invoice_id=invoice_id, payment_id=payment_id),
-        max_bytes=upload_limit())
+        db, ctx.organization_id, invoice_id, file.filename, file.content_type, content,
+        source="staff", uploaded_by=ctx.user_id, document_type=document_type,
+        payment_id=payment_id, max_bytes=upload_limit(), strict=True)
     audit.record(db, action="document.uploaded", entity_type="financial_document",
                  entity_id=document.id, organization_id=ctx.organization_id,
                  actor_id=ctx.user_id, after=_audit_after(document))
@@ -83,7 +88,7 @@ def upload_document(ctx: Writer, db: DB, file: Annotated[UploadFile, File()],
                      status_code=201)
 def upload_invoice_document(invoice_id: UUID, ctx: Writer, db: DB,
                             file: Annotated[UploadFile, File()],
-                            document_type: Annotated[DocumentType, Form()] = "invoice",
+                            document_type: Annotated[UploadDocumentType, Form()] = "invoice",
                             payment_id: Annotated[UUID | None, Form()] = None):
     """Planned-contract route: same as `POST /documents` with the invoice from the path."""
     return upload_document(ctx, db, file, document_type, invoice_id, payment_id)
@@ -160,14 +165,14 @@ def portal_upload_document(ctx: Portal, db: DB, file: Annotated[UploadFile, File
                            invoice_id: Annotated[UUID, Form()],
                            document_type: Annotated[CustomerDocumentType, Form()] = "other"):
     """Customer upload for an issued invoice in the token's scope (purchase order, delivery
-    receipt, payment proof or other). PNG, JPG/JPEG, WebP or PDF, max 5 MB."""
+    receipt, payment receipt or other). PNG, JPG/JPEG, WebP or PDF, max 5 MB."""
     portal_invoice(db, ctx.organization_id, ctx.customer_id, ctx.invoice_id, invoice_id,
                    writable=True)
     content = read_upload(file)
     document = service.store_document(
-        db, ctx.organization_id, filename=file.filename, content_type=file.content_type,
-        content=content, source="customer", uploaded_by=None, document_type=document_type,
-        links=service.DocumentLinks(invoice_id=invoice_id), max_bytes=upload_limit())
+        db, ctx.organization_id, invoice_id, file.filename, file.content_type, content,
+        source="customer", uploaded_by=None, document_type=document_type,
+        max_bytes=upload_limit(), strict=True)
     audit.record(db, action="portal.document_uploaded", entity_type="financial_document",
                  entity_id=document.id, organization_id=ctx.organization_id,
                  after={**_audit_after(document), "portal_token_id": str(ctx.token_id)})

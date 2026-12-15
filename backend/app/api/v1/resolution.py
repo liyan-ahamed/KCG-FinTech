@@ -26,13 +26,13 @@ from app.schemas.business import AuditLogResponse
 from app.schemas.resolution import (
     DisputeAssignment,
     DisputeCategory,
+    DisputeDocumentType,
     DisputeMessageCreate,
     DisputeResolution,
     DisputeStatus,
     DocumentRequestCreate,
     DocumentRequestResponse,
     DocumentRequestReview,
-    DocumentType,
     InformationRequest,
     Page,
     Priority,
@@ -149,8 +149,8 @@ def review_document_request(dispute_id: UUID, request_id: UUID, body: DocumentRe
 def upload_document(dispute_id: UUID, ctx: Member, db: DB, file: Annotated[UploadFile, File()],
                     note: Annotated[str | None, Form(max_length=2000)] = None,
                     document_request_id: Annotated[UUID | None, Form()] = None,
-                    document_type: Annotated[DocumentType, Form()] = "dispute_evidence"):
-    """Attach a PNG, JPEG, WebP or PDF (max 5 MB) to the dispute; stored in PostgreSQL."""
+                    document_type: Annotated[DisputeDocumentType, Form()] = "dispute_evidence"):
+    """Attach a PNG, JPEG, WebP or PDF (max 5 MB) to the dispute."""
     content = read_upload(file)
     dispute = service.get_dispute(db, ctx.organization_id, dispute_id, for_update=True)
     document, message = service.upload_document(

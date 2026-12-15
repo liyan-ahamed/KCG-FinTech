@@ -1,0 +1,482 @@
+{
+  "logistic": {
+    "threshold": 0.3673297282334722,
+    "review_threshold": 0.1,
+    "splits": {
+      "validation": {
+        "all": {
+          "candidate_precision": 0.3127776326103998,
+          "candidate_recall": 0.9864029666254636,
+          "candidate_f1": 0.47495288165856564,
+          "pr_auc": 0.9039739111579501,
+          "candidate_confusion_matrix": [
+            [
+              80570,
+              5260
+            ],
+            [
+              33,
+              2394
+            ]
+          ],
+          "top1_accuracy": 0.9091316025067144,
+          "top3_recall": 0.946284691136974,
+          "precision": 0.984065934065934,
+          "recall": 0.8017009847806625,
+          "f1": 0.8835717809570794,
+          "false_matching_rate": 0.011408339889850511,
+          "manual_review_rate": 0.17545239968528717,
+          "candidate_retrieval_recall": 0.9995881383855024,
+          "transactions": 2542,
+          "prediction_seconds": 0.010222916000202531
+        },
+        "straightforward": {
+          "candidate_precision": 0.30117423040304664,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.4629268292682927,
+          "pr_auc": 1.0,
+          "candidate_confusion_matrix": [
+            [
+              31533,
+              2202
+            ],
+            [
+              0,
+              949
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.9325605900948367,
+          "f1": 0.9651035986913851,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.06743940990516333,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 949
+        },
+        "ambiguous": {
+          "candidate_precision": 0.3208971796580058,
+          "candidate_recall": 0.9776725304465493,
+          "candidate_f1": 0.48319678983447584,
+          "pr_auc": 0.8377662312716077,
+          "candidate_confusion_matrix": [
+            [
+              49037,
+              3058
+            ],
+            [
+              33,
+              1445
+            ]
+          ],
+          "top1_accuracy": 0.842023346303502,
+          "top3_recall": 0.9066147859922179,
+          "precision": 0.9689839572192513,
+          "recall": 0.7050583657587549,
+          "f1": 0.8162162162162163,
+          "false_matching_rate": 0.01820464532328939,
+          "manual_review_rate": 0.23979912115505336,
+          "candidate_retrieval_recall": 0.9993238674780257,
+          "transactions": 1593
+        }
+      },
+      "test": {
+        "all": {
+          "candidate_precision": 0.3761990407673861,
+          "candidate_recall": 0.9835423197492164,
+          "candidate_f1": 0.544232437120555,
+          "pr_auc": 0.891403152355558,
+          "candidate_confusion_matrix": [
+            [
+              34272,
+              2081
+            ],
+            [
+              21,
+              1255
+            ]
+          ],
+          "top1_accuracy": 0.8922815945716709,
+          "top3_recall": 0.9372349448685326,
+          "precision": 0.96900826446281,
+          "recall": 0.7955894826123834,
+          "f1": 0.8737773637633908,
+          "false_matching_rate": 0.02506265664160401,
+          "manual_review_rate": 0.19131161236424393,
+          "candidate_retrieval_recall": 0.9984350547730829,
+          "transactions": 1197,
+          "prediction_seconds": 0.003939416999855894
+        },
+        "straightforward": {
+          "candidate_precision": 0.3652694610778443,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.5350877192982456,
+          "pr_auc": 0.9999999999999999,
+          "candidate_confusion_matrix": [
+            [
+              13774,
+              848
+            ],
+            [
+              0,
+              488
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.9528688524590164,
+          "f1": 0.975865687303253,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.0471311475409836,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 488
+        },
+        "ambiguous": {
+          "candidate_precision": 0.3835,
+          "candidate_recall": 0.9733502538071066,
+          "candidate_f1": 0.5502152080344332,
+          "pr_auc": 0.8178684631102371,
+          "candidate_confusion_matrix": [
+            [
+              20498,
+              1233
+            ],
+            [
+              21,
+              767
+            ]
+          ],
+          "top1_accuracy": 0.8162083936324168,
+          "top3_recall": 0.8929088277858177,
+          "precision": 0.9403578528827038,
+          "recall": 0.6845151953690304,
+          "f1": 0.7922948073701842,
+          "false_matching_rate": 0.04231311706629055,
+          "manual_review_rate": 0.29055007052186177,
+          "candidate_retrieval_recall": 0.9974683544303797,
+          "transactions": 709
+        }
+      },
+      "unseen_business": {
+        "all": {
+          "candidate_precision": 0.32748724489795916,
+          "candidate_recall": 0.9913127413127413,
+          "candidate_f1": 0.49232981783317353,
+          "pr_auc": 0.9071958069335874,
+          "candidate_confusion_matrix": [
+            [
+              31007,
+              2109
+            ],
+            [
+              9,
+              1027
+            ]
+          ],
+          "top1_accuracy": 0.9099476439790576,
+          "top3_recall": 0.956020942408377,
+          "precision": 0.9786096256684492,
+          "recall": 0.7664921465968586,
+          "f1": 0.8596594245449207,
+          "false_matching_rate": 0.014414414414414415,
+          "manual_review_rate": 0.20540540540540542,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 1110,
+          "prediction_seconds": 0.003492458999971859
+        },
+        "straightforward": {
+          "candidate_precision": 0.31090651558073656,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.4743381955699622,
+          "pr_auc": 1.0,
+          "candidate_confusion_matrix": [
+            [
+              12838,
+              973
+            ],
+            [
+              0,
+              439
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.9020501138952164,
+          "f1": 0.948502994011976,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.0979498861047836,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 439
+        },
+        "ambiguous": {
+          "candidate_precision": 0.34106728538283065,
+          "candidate_recall": 0.9849246231155779,
+          "candidate_f1": 0.5066781559672555,
+          "pr_auc": 0.8234984277647123,
+          "candidate_confusion_matrix": [
+            [
+              18169,
+              1136
+            ],
+            [
+              9,
+              588
+            ]
+          ],
+          "top1_accuracy": 0.8333333333333334,
+          "top3_recall": 0.9186046511627907,
+          "precision": 0.9545454545454546,
+          "recall": 0.6511627906976745,
+          "f1": 0.7741935483870968,
+          "false_matching_rate": 0.02384500745156483,
+          "manual_review_rate": 0.2757078986587183,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 671
+        }
+      }
+    }
+  },
+  "xgboost_2": {
+    "threshold": 0.5214017062351619,
+    "review_threshold": 0.1,
+    "splits": {
+      "validation": {
+        "all": {
+          "candidate_precision": 0.591897233201581,
+          "candidate_recall": 0.9872270292542233,
+          "candidate_f1": 0.7400772200772201,
+          "pr_auc": 0.96566928112009,
+          "candidate_confusion_matrix": [
+            [
+              84178,
+              1652
+            ],
+            [
+              31,
+              2396
+            ]
+          ],
+          "top1_accuracy": 0.9615040286481648,
+          "top3_recall": 0.9937332139659804,
+          "precision": 0.9831649831649831,
+          "recall": 0.7842435094001791,
+          "f1": 0.8725099601593627,
+          "false_matching_rate": 0.011801730920535013,
+          "manual_review_rate": 0.1904012588512982,
+          "candidate_retrieval_recall": 0.9995881383855024,
+          "transactions": 2542,
+          "prediction_seconds": 0.01967487500041898
+        },
+        "straightforward": {
+          "candidate_precision": 0.5662291169451074,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.723047619047619,
+          "pr_auc": 0.9999966688923649,
+          "candidate_confusion_matrix": [
+            [
+              33008,
+              727
+            ],
+            [
+              0,
+              949
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.8819810326659642,
+          "f1": 0.9372900335946248,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.11801896733403583,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 949
+        },
+        "ambiguous": {
+          "candidate_precision": 0.6100337268128162,
+          "candidate_recall": 0.9790257104194858,
+          "candidate_f1": 0.7516883116883117,
+          "pr_auc": 0.9351825299666772,
+          "candidate_confusion_matrix": [
+            [
+              51170,
+              925
+            ],
+            [
+              31,
+              1447
+            ]
+          ],
+          "top1_accuracy": 0.9330739299610895,
+          "top3_recall": 0.9891050583657588,
+          "precision": 0.9682539682539683,
+          "recall": 0.7120622568093385,
+          "f1": 0.8206278026905829,
+          "false_matching_rate": 0.018832391713747645,
+          "manual_review_rate": 0.2335216572504708,
+          "candidate_retrieval_recall": 0.9993238674780257,
+          "transactions": 1593
+        }
+      },
+      "test": {
+        "all": {
+          "candidate_precision": 0.7085906793935991,
+          "candidate_recall": 0.9890282131661442,
+          "candidate_f1": 0.82564605822702,
+          "pr_auc": 0.9675658898369005,
+          "candidate_confusion_matrix": [
+            [
+              35834,
+              519
+            ],
+            [
+              14,
+              1262
+            ]
+          ],
+          "top1_accuracy": 0.9669211195928753,
+          "top3_recall": 0.998303647158609,
+          "precision": 0.9820717131474104,
+          "recall": 0.8363019508057676,
+          "f1": 0.9033440219880898,
+          "false_matching_rate": 0.015037593984962405,
+          "manual_review_rate": 0.16123642439431912,
+          "candidate_retrieval_recall": 0.9984350547730829,
+          "transactions": 1197,
+          "prediction_seconds": 0.009858666999207344
+        },
+        "straightforward": {
+          "candidate_precision": 0.7041847041847041,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.8264182895850973,
+          "pr_auc": 1.0,
+          "candidate_confusion_matrix": [
+            [
+              14417,
+              205
+            ],
+            [
+              0,
+              488
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.9323770491803278,
+          "f1": 0.9650053022269353,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.06762295081967214,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 488
+        },
+        "ambiguous": {
+          "candidate_precision": 0.7113970588235294,
+          "candidate_recall": 0.9822335025380711,
+          "candidate_f1": 0.8251599147121536,
+          "pr_auc": 0.9371040650648239,
+          "candidate_confusion_matrix": [
+            [
+              21417,
+              314
+            ],
+            [
+              14,
+              774
+            ]
+          ],
+          "top1_accuracy": 0.9435600578871202,
+          "top3_recall": 0.9971056439942113,
+          "precision": 0.9672131147540983,
+          "recall": 0.768451519536903,
+          "f1": 0.8564516129032258,
+          "false_matching_rate": 0.02538787023977433,
+          "manual_review_rate": 0.22566995768688294,
+          "candidate_retrieval_recall": 0.9974683544303797,
+          "transactions": 709
+        }
+      },
+      "unseen_business": {
+        "all": {
+          "candidate_precision": 0.5878995433789954,
+          "candidate_recall": 0.9942084942084942,
+          "candidate_f1": 0.7388809182209469,
+          "pr_auc": 0.952779445339001,
+          "candidate_confusion_matrix": [
+            [
+              32394,
+              722
+            ],
+            [
+              6,
+              1030
+            ]
+          ],
+          "top1_accuracy": 0.9612565445026178,
+          "top3_recall": 0.9947643979057592,
+          "precision": 0.9776609724047306,
+          "recall": 0.7790575916230367,
+          "f1": 0.8671328671328671,
+          "false_matching_rate": 0.015315315315315315,
+          "manual_review_rate": 0.19369369369369369,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 1110,
+          "prediction_seconds": 0.008632749999378575
+        },
+        "straightforward": {
+          "candidate_precision": 0.5716145833333334,
+          "candidate_recall": 1.0,
+          "candidate_f1": 0.7274233637116818,
+          "pr_auc": 0.9999948229351432,
+          "candidate_confusion_matrix": [
+            [
+              13482,
+              329
+            ],
+            [
+              0,
+              439
+            ]
+          ],
+          "top1_accuracy": 1.0,
+          "top3_recall": 1.0,
+          "precision": 1.0,
+          "recall": 0.8838268792710706,
+          "f1": 0.9383313180169287,
+          "false_matching_rate": 0.0,
+          "manual_review_rate": 0.11617312072892938,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 439
+        },
+        "ambiguous": {
+          "candidate_precision": 0.600609756097561,
+          "candidate_recall": 0.9899497487437185,
+          "candidate_f1": 0.7476280834914611,
+          "pr_auc": 0.9044668046284854,
+          "candidate_confusion_matrix": [
+            [
+              18912,
+              393
+            ],
+            [
+              6,
+              591
+            ]
+          ],
+          "top1_accuracy": 0.9282945736434108,
+          "top3_recall": 0.9903100775193798,
+          "precision": 0.9544235924932976,
+          "recall": 0.689922480620155,
+          "f1": 0.8008998875140606,
+          "false_matching_rate": 0.02533532041728763,
+          "manual_review_rate": 0.2444113263785395,
+          "candidate_retrieval_recall": 1.0,
+          "transactions": 671
+        }
+      }
+    }
+  }
+}

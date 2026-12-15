@@ -238,8 +238,8 @@ class InvoicePaymentEntry(BaseModel):
     payment_id: UUID
     amount_paise: int
     allocation_status: Literal["active", "reversed"]
-    method: Literal["razorpay", "bank", "upi", "cash"]
-    payment_status: Literal["pending", "confirmed", "failed", "refunded"]
+    method: Literal["razorpay", "bank", "upi", "cash", "cheque"]
+    payment_status: Literal["pending", "confirmed", "failed", "refunded", "cancelled"]
     allocated_at: datetime
 
 
@@ -313,7 +313,7 @@ class PortalOrganization(BaseModel):
 
 class PortalPaymentEntry(BaseModel):
     amount_paise: int
-    method: Literal["razorpay", "bank", "upi", "cash"]
+    method: Literal["razorpay", "bank", "upi", "cash", "cheque"]
     paid_at: datetime
 
 
@@ -346,7 +346,7 @@ class PortalInvoiceDetailResponse(PortalInvoiceResponse):
 
 class PaymentCreate(Money):
     customer_id: UUID | None = None
-    method: Literal["razorpay", "bank", "upi", "cash"]
+    method: Literal["razorpay", "bank", "upi", "cash", "cheque"]
     external_reference: str | None = Field(default=None, max_length=150)
 
 
@@ -354,8 +354,8 @@ class PaymentResponse(Response):
     organization_id: UUID
     customer_id: UUID | None
     amount_paise: int = Field(gt=0)
-    status: Literal["pending", "confirmed", "failed", "refunded"]
-    method: Literal["razorpay", "bank", "upi", "cash"]
+    status: Literal["pending", "confirmed", "failed", "refunded", "cancelled"]
+    method: Literal["razorpay", "bank", "upi", "cash", "cheque"]
 
 
 class AllocationCreate(Money):

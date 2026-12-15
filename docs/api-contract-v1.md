@@ -57,7 +57,7 @@ Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR p
 | Invoices | `POST /organizations/{org_id}/invoices/{id}/void` | `{reason}` | Invoice | Owner/admin |
 | Invoices | `POST /organizations/{org_id}/invoices/{id}/adjustments` | `{amount_paise,reason}` | proposed adjustment | Accountant |
 | Invoices | `POST /organizations/{org_id}/adjustments/{id}/approve` | `{}` | approved adjustment | Owner/admin |
-| Documents | `POST /organizations/{org_id}/invoices/{id}/documents` **(implemented)** | multipart `file`, `document_type?`, `payment_id?` | Document metadata; bytes stored in PostgreSQL. Also `POST`/`GET /organizations/{org_id}/documents`, `/{id}`, `/{id}/content`, `/{id}/download` and `/portal/documents/...`: see [documents.md](documents.md) | Write to upload, Read to view |
+| Documents | `POST /organizations/{org_id}/invoices/{id}/documents` **(implemented)** | multipart `file`, `document_type?`, `payment_id?` | Document metadata; bytes in durable shared storage. Also `POST`/`GET /organizations/{org_id}/documents`, `/{id}`, `/{id}/content`, `/{id}/download` and `/portal/documents/...`: see [documents.md](documents.md) | Write to upload, Read to view |
 | Payments | `GET/POST /organizations/{org_id}/payments` | filters / `{customer_id,amount_paise,method,external_reference}` | list / Payment | Member / staff+ |
 | Payments | `POST /organizations/{org_id}/payments/{id}/approve` | `{}` | confirmed Payment | Accountant; cash requires explicit approval |
 | Payments | `POST /organizations/{org_id}/payments/{id}/allocations` | `{invoice_id,amount_paise,currency:"INR"}` | Allocation | Accountant |

@@ -111,8 +111,15 @@ class DocumentRequestResponse(ORM):
     review_note: str | None
 
 
-DocumentType = Literal["invoice", "payment_proof", "purchase_order", "delivery_receipt",
-                       "dispute_evidence", "other"]
+# Every stored document type (app.models.business.DOCUMENT_TYPES).
+DocumentType = Literal["invoice", "purchase_order", "delivery_receipt", "credit_note",
+                       "payment_receipt", "bank_statement", "dispute_evidence", "other"]
+# Types accepted by the general document upload routes. Bank statements are imported through
+# the reconciliation routes and dispute evidence through the dispute routes.
+UploadDocumentType = Literal["invoice", "purchase_order", "delivery_receipt", "credit_note",
+                             "payment_receipt", "other"]
+DisputeDocumentType = Literal["dispute_evidence", "invoice", "purchase_order",
+                              "delivery_receipt", "credit_note", "payment_receipt", "other"]
 
 
 class DocumentResponse(ORM):
@@ -129,7 +136,6 @@ class DocumentResponse(ORM):
     sha256: str
     size_bytes: int | None
     source: Literal["staff", "customer"]
-    content_available: bool = True
 
     @computed_field
     @property

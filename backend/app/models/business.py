@@ -14,7 +14,6 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
-    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -22,7 +21,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, column_property, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
@@ -153,6 +152,8 @@ class InvoiceItem(TenantRecord):
     tax_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     line_total_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     position: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Phase 5: optional product identifier used by three-way invoice verification.
+    product_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
                       CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),
@@ -162,33 +163,29 @@ class InvoiceItem(TenantRecord):
                       Index("ix_invoice_items_invoice", "organization_id", "invoice_id"),)
 
 
-DOCUMENT_TYPES = ("invoice", "payment_proof", "purchase_order", "delivery_receipt",
-                  "dispute_evidence", "other")
+# Every value financial_documents.document_type may hold: the Phase 5 document intelligence
+# types plus evidence attached to a payment-resolution dispute.
+DOCUMENT_TYPES = ("invoice", "purchase_order", "delivery_receipt", "credit_note",
+                  "payment_receipt", "bank_statement", "dispute_evidence", "other")
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 
 
 class FinancialDocument(TenantRecord):
-    """Uploaded supporting document. New files are stored in PostgreSQL (BYTEA in `content`).
-
-    `content` is deferred so listings never load file bytes. `storage_key` only identifies
-    legacy rows written to local storage before database storage; it is null for new rows.
-    """
+    """Uploaded supporting document: metadata only. The bytes live in durable shared storage
+    (app.integrations.storage; PostgreSQL `document_blobs` by default) under `storage_key`."""
     __tablename__ = "financial_documents"
     invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
     payment_id: Mapped[UUID | None] = mapped_column(Uuid)
     dispute_id: Mapped[UUID | None] = mapped_column(Uuid)
     document_type: Mapped[str] = mapped_column(String(30), default="other",
                                                server_default="other")
-    storage_key: Mapped[str | None] = mapped_column(String(500))
-    content: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    storage_key: Mapped[str] = mapped_column(String(500))
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     uploaded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     source: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
-    # Cheap flag for responses: true when the bytes are in the database (no blob load).
-    content_available: Mapped[bool] = column_property(content.column.is_not(None))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
@@ -200,14 +197,9 @@ class FinancialDocument(TenantRecord):
                                            name="fk_financial_documents_org_dispute"),
                       CheckConstraint("source IN ('staff','customer')",
                                       name="ck_financial_documents_source"),
-                      CheckConstraint("document_type IN ('invoice','payment_proof',"
-                                      "'purchase_order','delivery_receipt','dispute_evidence',"
-                                      "'other')", name="ck_financial_documents_type"),
-                      CheckConstraint("content IS NOT NULL OR storage_key IS NOT NULL",
-                                      name="ck_financial_documents_has_content"),
-                      CheckConstraint("content IS NULL OR (octet_length(content) = size_bytes "
-                                      f"AND size_bytes <= {MAX_DOCUMENT_BYTES})",
-                                      name="ck_financial_documents_content_size"),
+                      CheckConstraint("document_type IN ("
+                                      + ",".join(f"'{t}'" for t in DOCUMENT_TYPES) + ")",
+                                      name="ck_financial_documents_type"),
                       Index("ix_financial_documents_org_invoice", "organization_id",
                             "invoice_id"),
                       Index("ix_financial_documents_org_payment", "organization_id",
@@ -256,22 +248,59 @@ class Payment(TenantRecord):
                                                    server_default="not_applicable")
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     verification_source: Mapped[str | None] = mapped_column(String(30))
+    # Phase 5 external, cash and cheque payments. Only status 'confirmed' affects balances.
+    received_on: Mapped[datetime | None] = mapped_column(Date)
+    received_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_payments_received_by"))
+    recorded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_payments_recorded_by"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Invoices the payer intended; applied through the locked allocation service on approval.
+    allocation_plan: Mapped[list | None] = mapped_column(JSON)
+    instrument_number: Mapped[str | None] = mapped_column(String(40))
+    instrument_bank: Mapped[str | None] = mapped_column(String(100))
+    instrument_date: Mapped[datetime | None] = mapped_column(Date)
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_reason: Mapped[str | None] = mapped_column(String(500))
+    # Bank credit that proves receipt (bank/UPI/cheque) or the gateway settlement it arrived in.
+    bank_transaction_id: Mapped[UUID | None] = mapped_column(Uuid)
+    settlement_transaction_id: Mapped[UUID | None] = mapped_column(Uuid)
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
                                            ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "bank_transaction_id"],
+                                           ["bank_transactions.organization_id",
+                                            "bank_transactions.id"],
+                                           name="fk_payments_org_bank_transaction",
+                                           use_alter=True),
+                      ForeignKeyConstraint(["organization_id", "settlement_transaction_id"],
+                                           ["bank_transactions.organization_id",
+                                            "bank_transactions.id"],
+                                           name="fk_payments_org_settlement_transaction",
+                                           use_alter=True),
+                      # One bank credit can prove at most one payment (no double counting).
+                      Index("uq_payments_bank_transaction", "bank_transaction_id", unique=True,
+                            postgresql_where=text("bank_transaction_id IS NOT NULL")),
                       ForeignKeyConstraint(["organization_id", "payment_link_id"],
                                            ["razorpay_payment_links.organization_id",
                                             "razorpay_payment_links.id"],
                                            name="fk_payments_org_payment_link"),
                       UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("provider", "provider_payment_id"),
-                      UniqueConstraint("organization_id", "method", "external_reference"),
+                      # Phase 5: a reference is unique among live payments; a cancelled
+                      # (reversed, bounced, rejected) payment keeps its history and frees it.
+                      Index("uq_payments_live_reference", "organization_id", "method",
+                            "external_reference", unique=True,
+                            postgresql_where=text("status IN ('pending','confirmed','refunded')")),
                       CheckConstraint("amount_paise > 0"),
                       CheckConstraint("refunded_paise >= 0 AND refunded_paise <= amount_paise",
                                       name="ck_payments_refunded_range"),
                       CheckConstraint("settlement_status IN ('not_applicable','unsettled','settled')",
                                       name="ck_payments_settlement_status"),
-                      CheckConstraint("status IN ('pending','confirmed','failed','refunded')"),
-                      CheckConstraint("method IN ('razorpay','bank','upi','cash')"),)
+                      CheckConstraint("status IN ('pending','confirmed','failed','refunded',"
+                                      "'cancelled')", name="payments_status_check"),
+                      CheckConstraint("method IN ('razorpay','bank','upi','cash','cheque')",
+                                      name="payments_method_check"),)
 
 
 class PaymentAllocation(TenantRecord):
@@ -609,8 +638,25 @@ class BankStatementImport(TenantRecord):
     filename: Mapped[str] = mapped_column(String(255))
     sha256: Mapped[str] = mapped_column(String(64))
     imported_by: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    # Phase 5 statement import details.
+    status: Mapped[str] = mapped_column(String(20), default="completed",
+                                        server_default="completed")
+    account_identifier: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    column_mapping: Mapped[dict | None] = mapped_column(JSON)
+    row_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    imported_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rejected_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    errors: Mapped[list | None] = mapped_column(JSON)
+    statement_from: Mapped[datetime | None] = mapped_column(Date)
+    statement_to: Mapped[datetime | None] = mapped_column(Date)
+    opening_balance_paise: Mapped[int | None] = mapped_column(BigInteger)
+    closing_balance_paise: Mapped[int | None] = mapped_column(BigInteger)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     __table_args__ = (UniqueConstraint("organization_id", "id"),
-                      UniqueConstraint("organization_id", "sha256"),)
+                      UniqueConstraint("organization_id", "sha256"),
+                      CheckConstraint("status IN ('processing','completed','failed')",
+                                      name="ck_bank_statement_imports_status"),)
 
 
 class BankTransaction(TenantRecord):
@@ -622,14 +668,40 @@ class BankTransaction(TenantRecord):
     amount_paise: Mapped[int] = mapped_column(BigInteger)
     reference: Mapped[str | None] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(20), default="unmatched")
+    # Phase 5. amount_paise is signed: credits positive, debits negative.
+    description: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    account_identifier: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    direction: Mapped[str] = mapped_column(String(6), default="credit", server_default="credit")
+    balance_paise: Mapped[int | None] = mapped_column(BigInteger)
+    classification: Mapped[str] = mapped_column(String(30), default="customer_receipt",
+                                                server_default="customer_receipt")
+    row_number: Mapped[int | None] = mapped_column(Integer)
+    reviewed_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_bank_transactions_reviewed_by"))
+    review_note: Mapped[str | None] = mapped_column(String(500))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "import_id"],
                                            ["bank_statement_imports.organization_id",
                                             "bank_statement_imports.id"]),
                       UniqueConstraint("organization_id", "fingerprint"),
-                      UniqueConstraint("organization_id", "external_id"),
+                      # A bank reference is unique per account and direction, not organization-wide:
+                      # an internal transfer shows the same UTR as a debit and a credit.
+                      UniqueConstraint("organization_id", "account_identifier", "external_id",
+                                       "direction",
+                                       name="uq_bank_transactions_account_reference"),
                       CheckConstraint("amount_paise <> 0"),
-                      CheckConstraint("status IN ('unmatched','recommended','confirmed','ignored')"),)
+                      CheckConstraint("status IN ('unmatched','recommended','partially_matched',"
+                                      "'confirmed','ignored')",
+                                      name="bank_transactions_status_check"),
+                      CheckConstraint("classification IN ('customer_receipt','gateway_settlement',"
+                                      "'cash_deposit','debit','other')",
+                                      name="ck_bank_transactions_classification"),
+                      CheckConstraint("(direction = 'credit') = (amount_paise > 0)",
+                                      name="ck_bank_transactions_direction"),
+                      CheckConstraint("(classification = 'debit') = (direction = 'debit')",
+                                      name="ck_bank_transactions_debit_class"),
+                      Index("ix_bank_transactions_org_status", "organization_id", "status",
+                            "classification"),)
 
 
 class ReconciliationRecommendation(TenantRecord):
@@ -640,10 +712,27 @@ class ReconciliationRecommendation(TenantRecord):
     factors: Mapped[dict] = mapped_column(JSON)
     model_version: Mapped[str] = mapped_column(String(100))
     requires_review: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Phase 5: which engine produced it, why a fallback happened, the full ranked list.
+    engine: Mapped[str] = mapped_column(String(20), default="rule_based",
+                                        server_default="rule_based")
+    fallback_reason: Mapped[str | None] = mapped_column(String(300))
+    candidates: Mapped[list | None] = mapped_column(JSON)
+    no_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    scores_calibrated: Mapped[bool] = mapped_column(Boolean, default=False,
+                                                    server_default="false")
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
+    requested_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_reconciliation_recommendations_requested_by"))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "transaction_id"],
                                            ["bank_transactions.organization_id",
-                                            "bank_transactions.id"]),)
+                                            "bank_transactions.id"]),
+                      CheckConstraint("engine IN ('rule_based','ml')",
+                                      name="ck_reconciliation_recommendations_engine"),
+                      CheckConstraint("status IN ('active','superseded','accepted','rejected')",
+                                      name="ck_reconciliation_recommendations_status"),
+                      Index("ix_reconciliation_recommendations_txn", "organization_id",
+                            "transaction_id", "created_at"),)
 
 
 class ReconciliationDecision(TenantRecord):
@@ -654,6 +743,12 @@ class ReconciliationDecision(TenantRecord):
     actor_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     action: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str | None] = mapped_column(String(500))
+    # Phase 5: labelled feedback for retraining. Never read back into financial balances.
+    allocations: Mapped[list | None] = mapped_column(JSON)
+    recommended_invoice_ids: Mapped[list | None] = mapped_column(JSON)
+    model_version: Mapped[str | None] = mapped_column(String(100))
+    engine: Mapped[str | None] = mapped_column(String(20))
+    features: Mapped[dict | None] = mapped_column(JSON)
     __table_args__ = (ForeignKeyConstraint(["organization_id", "transaction_id"],
                                            ["bank_transactions.organization_id",
                                             "bank_transactions.id"]),
@@ -662,20 +757,111 @@ class ReconciliationDecision(TenantRecord):
                                             "reconciliation_recommendations.id"]),
                       ForeignKeyConstraint(["organization_id", "payment_id"],
                                            ["payments.organization_id", "payments.id"]),
-                      CheckConstraint("action IN ('confirmed','corrected','rejected')"),)
+                      CheckConstraint("action IN ('confirmed','corrected','rejected',"
+                                      "'no_match','reversed')",
+                                      name="reconciliation_decisions_action_check"),
+                      Index("ix_reconciliation_decisions_org_created", "organization_id",
+                            "created_at"),)
+
+
+OBLIGATION_CATEGORIES = ("salary", "rent", "supplier", "utility", "loan_repayment", "tax",
+                         "other")
+OBLIGATION_STATUSES = ("planned", "paid", "cancelled")
+OBLIGATION_RECURRENCES = ("none", "weekly", "monthly")
+# Prototype rule: these categories are never offered for rescheduling.
+NON_DEFERRABLE_CATEGORIES = ("salary", "loan_repayment", "tax")
 
 
 class FinancialObligation(TenantRecord):
+    """An upcoming outflow. Linking a payable invoice makes this row its only cash-flow entry."""
     __tablename__ = "financial_obligations"
     supplier_id: Mapped[UUID | None] = mapped_column(Uuid)
     description: Mapped[str] = mapped_column(String(500))
     due_date: Mapped[datetime] = mapped_column(Date)
     amount_paise: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="planned")
+    # Phase 6
+    category: Mapped[str] = mapped_column(String(20), default="other", server_default="other")
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
+    reference: Mapped[str | None] = mapped_column(String(100))
+    recurrence: Mapped[str] = mapped_column(String(10), default="none", server_default="none")
+    recurrence_end_date: Mapped[datetime | None] = mapped_column(Date)
+    is_deferrable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    max_deferral_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_financial_obligations_created_by"))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "supplier_id"],
                                            ["suppliers.organization_id", "suppliers.id"]),
+                      ForeignKeyConstraint(["organization_id", "invoice_id"],
+                                           ["invoices.organization_id", "invoices.id"],
+                                           name="fk_financial_obligations_org_invoice"),
+                      UniqueConstraint("organization_id", "id",
+                                       name="uq_financial_obligations_org_id"),
+                      UniqueConstraint("organization_id", "reference",
+                                       name="uq_financial_obligations_org_reference"),
                       CheckConstraint("amount_paise > 0"),
-                      CheckConstraint("status IN ('planned','paid','cancelled')"),)
+                      CheckConstraint("status IN ('planned','paid','cancelled')"),
+                      CheckConstraint(f"category IN ({_in(OBLIGATION_CATEGORIES)})",
+                                      name="ck_financial_obligations_category"),
+                      CheckConstraint(f"recurrence IN ({_in(OBLIGATION_RECURRENCES)})",
+                                      name="ck_financial_obligations_recurrence"),
+                      CheckConstraint("max_deferral_days >= 0 AND max_deferral_days <= 180 AND "
+                                      "(is_deferrable OR max_deferral_days = 0)",
+                                      name="ck_financial_obligations_deferral"),
+                      CheckConstraint(f"NOT (is_deferrable AND category IN "
+                                      f"({_in(NON_DEFERRABLE_CATEGORIES)}))",
+                                      name="ck_financial_obligations_non_deferrable"),
+                      CheckConstraint("invoice_id IS NULL OR recurrence = 'none'",
+                                      name="ck_financial_obligations_invoice_one_off"),
+                      # A payable invoice can back at most one live obligation.
+                      Index("uq_financial_obligations_invoice", "organization_id", "invoice_id",
+                            unique=True, postgresql_where=text(
+                                "invoice_id IS NOT NULL AND status <> 'cancelled'")),
+                      Index("ix_financial_obligations_status_due", "organization_id", "status",
+                            "due_date"),)
+
+
+CASH_BALANCE_KINDS = ("bank", "physical_cash")
+CASH_BALANCE_SOURCES = ("bank_statement", "manual_entry", "cash_count")
+
+
+class CashBalanceSnapshot(TenantRecord):
+    """A verified closing balance for one bank account or cash box at a point in time.
+
+    Movements after `as_of` are added from bank transactions (bank) or the cash ledger
+    (physical cash); payments are never added on top, so nothing is counted twice.
+    """
+    __tablename__ = "cash_balance_snapshots"
+    kind: Mapped[str] = mapped_column(String(20))
+    account_label: Mapped[str] = mapped_column(String(100))
+    balance_paise: Mapped[int] = mapped_column(BigInteger)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(20))
+    statement_import_id: Mapped[UUID | None] = mapped_column(Uuid)
+    recorded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_cash_balance_snapshots_recorded_by"))
+    note: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "statement_import_id"],
+                                           ["bank_statement_imports.organization_id",
+                                            "bank_statement_imports.id"],
+                                           name="fk_cash_balance_snapshots_org_import"),
+                      UniqueConstraint("organization_id", "kind", "account_label", "as_of",
+                                       name="uq_cash_balance_snapshots_point"),
+                      CheckConstraint(f"kind IN ({_in(CASH_BALANCE_KINDS)})",
+                                      name="ck_cash_balance_snapshots_kind"),
+                      CheckConstraint(f"source IN ({_in(CASH_BALANCE_SOURCES)})",
+                                      name="ck_cash_balance_snapshots_source"),
+                      CheckConstraint("(kind = 'bank' AND source IN ('bank_statement',"
+                                      "'manual_entry')) OR (kind = 'physical_cash' AND "
+                                      "source IN ('cash_count','manual_entry'))",
+                                      name="ck_cash_balance_snapshots_kind_source"),
+                      CheckConstraint("kind = 'bank' OR balance_paise >= 0",
+                                      name="ck_cash_balance_snapshots_cash_nonnegative"),
+                      Index("ix_cash_balance_snapshots_latest", "organization_id", "kind",
+                            "account_label", "as_of"),)
 
 
 class CashLedgerEntry(TenantRecord):
@@ -684,32 +870,91 @@ class CashLedgerEntry(TenantRecord):
     source_type: Mapped[str] = mapped_column(String(40))
     source_id: Mapped[UUID] = mapped_column(Uuid)
     description: Mapped[str] = mapped_column(String(500))
+    # Phase 5: physical cash on hand only. Signed: receipts +, deposits to bank and reversals -.
+    entry_date: Mapped[datetime | None] = mapped_column(Date)
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_cash_ledger_created_by"))
     __table_args__ = (UniqueConstraint("organization_id", "source_type", "source_id"),
-                      CheckConstraint("amount_paise <> 0"),)
+                      CheckConstraint("amount_paise <> 0"),
+                      CheckConstraint("source_type IN ('cash_payment','cash_deposit',"
+                                      "'cash_payment_reversal','cash_deposit_reversal')",
+                                      name="ck_cash_ledger_source_type"),)
+
+
+FINANCING_REQUEST_STATUSES = ("draft", "offers_generated", "offer_selected",
+                              "simulated_submitted", "withdrawn", "closed")
+# Statuses in which the invoice is committed to this simulated request.
+ACTIVE_FINANCING_STATUSES = ("draft", "offers_generated", "offer_selected",
+                             "simulated_submitted")
+FINANCING_OFFER_STATUSES = ("generated", "selected", "declined", "superseded")
 
 
 class FinancingRequest(TenantRecord):
+    """A SIMULATED invoice financing request. CashBridge is not a lender; nothing is sent."""
     __tablename__ = "financing_requests"
     invoice_id: Mapped[UUID] = mapped_column(Uuid)
     requested_paise: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    # Phase 6
+    invoice_outstanding_paise: Mapped[int] = mapped_column(BigInteger, default=0,
+                                                           server_default="0")
+    document_check: Mapped[dict | None] = mapped_column(JSON)
+    eligibility: Mapped[dict | None] = mapped_column(JSON)
+    selected_offer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    status_reason: Mapped[str | None] = mapped_column(String(500))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "users.id", name="fk_financing_requests_created_by"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
                       CheckConstraint("requested_paise > 0"),
-                      CheckConstraint("status IN ('draft','simulated','cancelled')"),)
+                      CheckConstraint(f"status IN ({_in(FINANCING_REQUEST_STATUSES)})",
+                                      name="financing_requests_status_check"),
+                      CheckConstraint("invoice_outstanding_paise >= 0",
+                                      name="ck_financing_requests_outstanding"),
+                      # One live (simulated) financing commitment per invoice.
+                      Index("uq_financing_requests_active_invoice", "organization_id",
+                            "invoice_id", unique=True, postgresql_where=text(
+                                f"status IN ({_in(ACTIVE_FINANCING_STATUSES)})")),)
 
 
 class FinancingOffer(TenantRecord):
+    """An ILLUSTRATIVE offer computed from fixed prototype profiles; not a lender's offer."""
     __tablename__ = "simulated_financing_offers"
     request_id: Mapped[UUID] = mapped_column(Uuid)
     advance_paise: Mapped[int] = mapped_column(BigInteger)
     fee_paise: Mapped[int] = mapped_column(BigInteger)
     repayment_paise: Mapped[int] = mapped_column(BigInteger)
-    __table_args__ = (ForeignKeyConstraint(["organization_id", "request_id"],
+    # Phase 6
+    profile_code: Mapped[str] = mapped_column(String(40), default="legacy",
+                                              server_default="legacy")
+    profile_label: Mapped[str] = mapped_column(String(100), default="Illustrative profile",
+                                               server_default="Illustrative profile")
+    advance_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    annual_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    processing_fee_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tenor_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    interest_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    processing_fee_paise: Mapped[int] = mapped_column(BigInteger, default=0,
+                                                      server_default="0")
+    net_disbursal_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    effective_annual_cost_bps: Mapped[int] = mapped_column(Integer, default=0,
+                                                           server_default="0")
+    status: Mapped[str] = mapped_column(String(20), default="generated",
+                                        server_default="generated")
+    assumptions: Mapped[dict | None] = mapped_column(JSON)
+    __table_args__ = (UniqueConstraint("organization_id", "id",
+                                       name="uq_simulated_financing_offers_org_id"),
+                      ForeignKeyConstraint(["organization_id", "request_id"],
                                            ["financing_requests.organization_id",
                                             "financing_requests.id"]),
-                      CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),)
+                      CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),
+                      CheckConstraint("interest_paise >= 0 AND processing_fee_paise >= 0 AND "
+                                      "net_disbursal_paise >= 0 AND tenor_days >= 0",
+                                      name="ck_simulated_financing_offers_costs"),
+                      CheckConstraint(f"status IN ({_in(FINANCING_OFFER_STATUSES)})",
+                                      name="ck_simulated_financing_offers_status"),)
 
 
 class AuditLog(Record):

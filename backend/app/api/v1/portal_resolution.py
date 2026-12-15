@@ -57,7 +57,7 @@ from app.services.portal import portal_invoice
 
 router = APIRouter(prefix="/portal", tags=["customer-portal"])
 CustomerDisputeDocumentType = Literal["dispute_evidence", "purchase_order", "delivery_receipt",
-                                      "payment_proof", "other"]
+                                      "payment_receipt", "other"]
 Portal = Annotated[PortalCustomerContext, Depends(portal_customer)]
 
 

@@ -1,0 +1,9 @@
+transaction_id,invoice_id,allocated_paise,tds_paise,tds_document,credit_note_paise,credit_note_document,payment_scenario,name_quality,reference_quality,association_source
+TX-534F2009D0081D5490F82BBF,INV-0000001,2360000,0,,0,,ambiguous,missing,missing,synthetic_ledger
+TX-488516082AC8A88E49E60B65,INV-0000169,28243400,0,,0,,full,abbreviated,complete,synthetic_ledger
+TX-BDD84B2EA0D327BFA18D0E36,INV-0000175,4265350,0,,0,,gateway,missing,missing,razorpay_metadata
+TX-62817ABAC70BFF8419DAEB95,INV-0000029,10381042,211858,TDS-INV-0000029,0,,tds,abbreviated,complete,synthetic_ledger
+TX-D1F7923631173FE966372A62,INV-0000130,21197900,0,,0,,bundle,misspelled,incomplete,synthetic_ledger
+TX-D1F7923631173FE966372A62,INV-0000124,14185400,0,,0,,bundle,misspelled,incomplete,synthetic_ledger
+TX-F47D094CAF33E7955E8E23BE,INV-0000023,2506936,0,,0,,partial,abbreviated,missing,synthetic_ledger
+TX-3644A2ADDDF8C594C9C63A43,INV-0000147,10211229,0,,0,,instalments,abbreviated,complete,synthetic_ledger

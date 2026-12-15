@@ -1,108 +1,75 @@
-"""Stable interface for document OCR (for example the ML teammate's PaddleOCR integration).
+"""Financial document extraction (teammate's PaddleOCR / pretrained extractor).
 
-Document bytes live in PostgreSQL. OCR code receives them through these tenant-scoped
-functions and never touches the database or the HTTP layer directly. This module performs no
-OCR and trains nothing; it only defines the input/output contract and the data access.
+Teammate contract (DOCUMENT_EXTRACTOR_ENTRYPOINT="package.module:factory"):
 
-In-process use (e.g. a Celery task):
+    factory() -> object with
+        name: str              e.g. "paddleocr"
+        version: str
+        extract(content: bytes, content_type: str, document_type: str) -> dict
+            {"fields": {...}, "confidence": {"field": float, ...}}
 
-    with new_session() as session:
-        for item in pending_documents(session, organization_id, document_types=["invoice"]):
-            document = load_for_ocr(session, organization_id, item.id)
-            result = engine.extract(document)   # an OcrEngine implementation
-
-A separate ML service can instead call `GET /api/v1/organizations/{org_id}/documents/{id}/content`
-with the access token of a read-only `auditor` member, which returns the raw bytes.
+Output is stored as an unverified extraction, separate from financial records. When no
+extractor is configured or it fails, the extraction is marked `ocr_unavailable` / `failed`
+with the reason, and the user enters the values manually.
 """
 
-from datetime import datetime
-from typing import Protocol
-from uuid import UUID
+from dataclasses import dataclass
 
-from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from app.core.config import get_settings
+from app.integrations import teammate
 
-from app.models import FinancialDocument
-from app.services.documents import load_content
-
-OCR_CONTENT_TYPES = ("image/png", "image/jpeg", "image/webp", "application/pdf")
+MAX_FIELDS = 200
 
 
-class OcrDocumentInfo(BaseModel):
-    """Metadata only, for choosing what to process."""
-    id: UUID
-    organization_id: UUID
-    document_type: str
-    content_type: str
-    filename: str
-    size_bytes: int | None
-    sha256: str
-    invoice_id: UUID | None
-    payment_id: UUID | None
-    dispute_id: UUID | None
-    uploaded_at: datetime
+@dataclass
+class ExtractionOutput:
+    available: bool
+    fields: dict | None
+    confidence: dict | None
+    extractor: str | None
+    version: str | None
+    error: str | None
 
 
-class OcrDocument(BaseModel):
-    """One document's bytes plus the metadata an OCR engine needs.
-
-    `content` is PNG, JPEG or WebP image bytes, or PDF bytes (render pages before image OCR).
-    """
-    id: UUID
-    organization_id: UUID
-    content_type: str
-    filename: str
-    sha256: str
-    content: bytes = Field(repr=False)
+def status() -> dict:
+    loaded = teammate.load(get_settings().document_extractor_entrypoint)
+    return {"configured": bool(get_settings().document_extractor_entrypoint),
+            "available": loaded.available, "reason": loaded.error,
+            "extractor": getattr(loaded.component, "name", None) if loaded.available else None,
+            "version": getattr(loaded.component, "version", None) if loaded.available else None,
+            "manual_entry_supported": True}
 
 
-class OcrTextBlock(BaseModel):
-    text: str
-    confidence: float = Field(ge=0, le=1)
-    page: int = Field(default=1, ge=1)
-    # Polygon or box in source pixel coordinates, as the engine reports it.
-    box: list[list[float]] | None = None
+def _clean(value, depth: int = 0):
+    """Keep JSON-safe primitives only; extracted values are data, never instructions."""
+    if depth > 4:
+        return None
+    if isinstance(value, dict):
+        return {str(k)[:100]: _clean(v, depth + 1) for k, v in list(value.items())[:MAX_FIELDS]}
+    if isinstance(value, list):
+        return [_clean(v, depth + 1) for v in value[:MAX_FIELDS]]
+    if isinstance(value, str):
+        return value[:2000]
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return str(value)[:200]
 
 
-class OcrResult(BaseModel):
-    document_id: UUID
-    sha256: str  # checksum of the bytes that were read, to tie results to exact content
-    engine: str
-    blocks: list[OcrTextBlock] = []
-    fields: dict[str, str] = {}  # optional extracted values, e.g. invoice_number, total
-
-
-class OcrEngine(Protocol):
-    def extract(self, document: OcrDocument) -> OcrResult: ...
-
-
-def pending_documents(session: Session, organization_id: UUID, *,
-                      document_types: list[str] | None = None,
-                      uploaded_after: datetime | None = None,
-                      limit: int = 100) -> list[OcrDocumentInfo]:
-    """Documents of one organization with bytes in the database, oldest first."""
-    statement = select(FinancialDocument).where(
-        FinancialDocument.organization_id == organization_id,
-        FinancialDocument.content_type.in_(OCR_CONTENT_TYPES),
-        FinancialDocument.content.is_not(None))
-    if document_types:
-        statement = statement.where(FinancialDocument.document_type.in_(document_types))
-    if uploaded_after is not None:
-        statement = statement.where(FinancialDocument.created_at > uploaded_after)
-    rows = session.scalars(statement.order_by(FinancialDocument.created_at,
-                                              FinancialDocument.id).limit(min(limit, 500)))
-    return [OcrDocumentInfo(id=row.id, organization_id=row.organization_id,
-                            document_type=row.document_type, content_type=row.content_type,
-                            filename=row.filename, size_bytes=row.size_bytes, sha256=row.sha256,
-                            invoice_id=row.invoice_id, payment_id=row.payment_id,
-                            dispute_id=row.dispute_id, uploaded_at=row.created_at)
-            for row in rows]
-
-
-def load_for_ocr(session: Session, organization_id: UUID, document_id: UUID) -> OcrDocument:
-    """Bytes of one document of this organization; the SHA-256 checksum is verified."""
-    loaded = load_content(session, organization_id, document_id)
-    return OcrDocument(id=loaded.id, organization_id=loaded.organization_id,
-                       content_type=loaded.content_type, filename=loaded.filename,
-                       sha256=loaded.sha256, content=loaded.content)
+def extract(content: bytes, content_type: str, document_type: str) -> ExtractionOutput:
+    loaded = teammate.load(get_settings().document_extractor_entrypoint)
+    if not loaded.available:
+        return ExtractionOutput(False, None, None, None, None, loaded.error)
+    name = str(getattr(loaded.component, "name", "teammate_extractor"))[:100]
+    version = str(getattr(loaded.component, "version", "unknown"))[:100]
+    try:
+        raw = loaded.component.extract(content, content_type, document_type)
+        if not isinstance(raw, dict) or not isinstance(raw.get("fields"), dict):
+            raise TypeError("extractor must return {'fields': {...}}")
+        confidence = raw.get("confidence") or {}
+        if not isinstance(confidence, dict):
+            raise TypeError("confidence must be a mapping")
+        return ExtractionOutput(True, _clean(raw["fields"]), _clean(confidence), name, version,
+                                None)
+    except Exception as exc:  # noqa: BLE001 - extraction failure must not lose the upload
+        return ExtractionOutput(True, None, None, name, version,
+                                f"extraction_failed: {type(exc).__name__}")

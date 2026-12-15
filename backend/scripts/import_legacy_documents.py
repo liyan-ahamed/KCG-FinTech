@@ -1,48 +1,49 @@
-"""Copy documents uploaded before database storage from DOCUMENT_STORAGE_DIR into PostgreSQL.
+"""Copy documents stored on the local filesystem (DOCUMENT_STORAGE_DIR) into database storage.
 
-Dry run by default; pass --apply to write. A file is imported only when its SHA-256 matches the
-stored checksum and it is within the 5 MB limit. Rows are never deleted and files are never
-modified; after a successful import the local files can be removed by an operator.
+Documents uploaded before durable storage, or with DOCUMENT_STORAGE_BACKEND=filesystem, have a
+storage_key without the `db:` prefix and are visible only on the node that holds the file.
+This copies each such file into `document_blobs` (app.integrations.storage.DatabaseStorage)
+and repoints storage_key. Dry run by default; pass --apply to write. A file is copied only when
+its SHA-256 matches the stored checksum. Rows are never deleted and files are never modified;
+after a successful import an operator can remove the local files.
 
 Usage: PYTHONPATH=. python scripts/import_legacy_documents.py [--apply]
 """
 
 import hashlib
 import sys
-from pathlib import Path
 
 from sqlalchemy import select
 
-from app.core.config import get_settings
 from app.db.session import new_session
+from app.integrations.storage import DB_PREFIX, DatabaseStorage, FilesystemStorage, StorageError
 from app.models import FinancialDocument
-from app.models.business import MAX_DOCUMENT_BYTES
 
 
 def main(apply: bool) -> int:
-    root = Path(get_settings().document_storage_dir).resolve()
     imported = skipped = 0
+    filesystem, database = FilesystemStorage(), DatabaseStorage()
     with new_session() as session:
         rows = session.scalars(select(FinancialDocument).where(
-            FinancialDocument.content.is_(None), FinancialDocument.storage_key.is_not(None))
+            FinancialDocument.storage_key.not_like(f"{DB_PREFIX}%"))
+            .order_by(FinancialDocument.created_at, FinancialDocument.id)
             .with_for_update(skip_locked=True)).all()
         for document in rows:
-            path = (root / document.storage_key).resolve()
-            if root not in path.parents or not path.is_file():
-                print(f"skip {document.id}: file missing")
-                skipped += 1
-                continue
-            content = path.read_bytes()
-            if len(content) > MAX_DOCUMENT_BYTES:
-                print(f"skip {document.id}: larger than {MAX_DOCUMENT_BYTES} bytes")
+            try:
+                content = filesystem.get(session, document.storage_key)
+            except (StorageError, OSError):
+                print(f"skip {document.id}: file missing or outside the storage directory")
                 skipped += 1
                 continue
             if hashlib.sha256(content).hexdigest() != document.sha256:
                 print(f"skip {document.id}: checksum mismatch")
                 skipped += 1
                 continue
-            document.content = content
-            document.size_bytes = len(content)
+            if apply:
+                document.storage_key = database.put(
+                    session, document.organization_id,
+                    f"{document.organization_id}/{document.id}", content)
+                document.size_bytes = len(content)
             imported += 1
             print(f"{'import' if apply else 'would import'} {document.id} ({len(content)} bytes)")
         if apply:
