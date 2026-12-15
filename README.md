@@ -36,7 +36,7 @@ Open http://localhost:3000. Set `NEXT_PUBLIC_API_URL` in `.env.local` if necessa
 
 ## Migrations
 
-Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply revisions `6741fdec40c9`, `2fbf5918aa8c`, `574a895d6b9b` (Phase 2 business APIs) and `8d8c73136099` (Phase 3 payments). These create 32 business tables without resetting data. `python scripts/phase1_migration.py verify` (with `PYTHONPATH=.`) applies all revisions to the isolated test database and runs the drift check. For future changes, import models in `app/models/__init__.py`, generate and review a revision, then apply it with `alembic upgrade head`.
+Run commands from `backend`. After configuring the database, use `.\.venv\Scripts\python.exe -m alembic current` to verify connectivity and `.\.venv\Scripts\python.exe -m alembic upgrade head` to apply revisions `6741fdec40c9`, `2fbf5918aa8c`, `574a895d6b9b` (Phase 2 business APIs) `8d8c73136099` (Phase 3 payments) and `4c2d9e7a1b30` (Phase 4 resolution and negotiation). These create the business tables without resetting data. `python scripts/phase1_migration.py verify` (with `PYTHONPATH=.`) applies all revisions to the isolated test database and runs the drift check. For future changes, import models in `app/models/__init__.py`, generate and review a revision, then apply it with `alembic upgrade head`.
 
 ## Checks
 
@@ -50,3 +50,7 @@ For Compose, copy the root `.env.example` to root `.env` and configure `DATABASE
 The dedicated migration task is `docker compose --profile tools run --rm migrate`. It is opt-in and never starts with API replicas. Set `BACKEND_PORT` and `FRONTEND_PORT` in root `.env` if local ports are occupied; set `NEXT_PUBLIC_API_URL` to the matching browser-visible API URL before building the frontend. Use `docker compose down` to stop containers while retaining database and Redis volumes. Docker Desktop must be running for build and startup.
 
 Frontend tests: `npm.cmd run test`, `npm.cmd run typecheck`, and `npx.cmd playwright install chromium` followed by `npm.cmd run test:e2e`. See [architecture](docs/architecture.md), [security](docs/security.md), [deployment](docs/deployment.md), and [responsible AI](docs/responsible-ai.md). Phase 3 adds Razorpay Test Mode payment links, customer portal payment APIs, the signed webhook endpoint and the PostgreSQL outbox processed by Celery: see [payments and webhooks](docs/payments-razorpay.md). Dispute, reconciliation and financing routes and deployment remain planned.
+
+## Phase 7 integration
+
+Module status, the end-to-end demo runbook (fictional seed: `python -m scripts.seed_demo`), frontend integration notes and verification results are in [phase7-integration.md](docs/phase7-integration.md). Reconciliation, ML/OCR, dashboard and financing modules (Phases 5 and 6) are not yet integrated. The planned production topology and regulatory assessment items are in [production-architecture.md](docs/production-architecture.md); nothing is deployed.
