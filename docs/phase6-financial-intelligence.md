@@ -206,3 +206,8 @@ changes would improve accuracy without changing Phase 6's API:
   per account.
 - If Phase 5 marks Razorpay settlements as `settled`, unsettled gateway funds will drop
   automatically.
+- Known gap: a cash deposit still in transit (Phase 5 `cash_deposits.status='recorded'`)
+  has already left physical cash but is not yet on the bank statement. Until the two branches
+  are merged and this is surfaced from `cash_deposits`, it is missing from both positions.
+- Razorpay funds are excluded from the unsettled figure through `payments.settlement_status`.
+  Phase 5 sets this when it links a settlement credit.
