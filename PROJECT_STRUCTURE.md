@@ -17,3 +17,11 @@
 - `backend/app/schemas/business.py` contains Pydantic request and response contracts; `backend/app/services/allocations.py` contains locked financial allocation and adjustment operations.
 - `backend/app/integrations/matching.py` is the ML recommendation interface. `backend/scripts/seed_demo.py` is an optional fictional seed. `backend/scripts/phase1_migration.py` verifies the isolated test database.
 - `docs/api-contract-v1.md` is the frontend endpoint contract. No Phase 1 business endpoints are registered yet.
+
+## Phase 4 backend additions
+
+- `backend/app/api/v1/` — `/api/v1` routers: `resolution.py` (staff disputes), `negotiation.py` (agreements, instalments, payment links, portal tokens), `portal.py` (customer portal), `notifications.py`.
+- `backend/app/services/` — `disputes.py`, `negotiation.py`, `instalments.py`, `payment_links.py`, `notifications.py`, `reminders.py`, `portal.py`, `documents.py`, `common.py` (errors, audit).
+- `backend/app/integrations/razorpay/client.py` — Payment Links client; `backend/app/tasks.py` — Celery reminder and email tasks.
+- Revision `4c2d9e7a1b30` extends disputes, agreements, instalments, links and portal tokens and adds `notifications` and `notification_preferences`.
+- `docs/phase4-payment-resolution.md` — workflows, statuses and endpoint reference for the frontend.

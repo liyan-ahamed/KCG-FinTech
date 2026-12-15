@@ -7,9 +7,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.health import router
+from app.api.v1 import router as v1_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.telemetry import configure_telemetry
+from app.services.allocations import AllocationError
+from app.services.common import DomainError
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -19,10 +22,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allowed_origins or [settings.frontend_url],
     allow_credentials=True,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["*"],
 )
 app.include_router(router)
+app.include_router(v1_router)
 configure_telemetry(app=app)
 
 
@@ -46,6 +50,16 @@ async def log_request(request: Request, call_next):
                 "duration_ms": round((time.monotonic() - start) * 1000, 2),
                 "error_category": "http_error" if response.status_code >= 400 else None})
     return response
+
+
+@app.exception_handler(DomainError)
+async def handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(AllocationError)
+async def handle_allocation_error(request: Request, exc: AllocationError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.exception_handler(Exception)

@@ -2,11 +2,9 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.integrations.matching import MatchResult
 from app.models import Customer, Invoice, Organization, Payment, PaymentAllocation, WebhookEvent
 from app.schemas.business import InvoiceCreate, PaymentCreate, UserResponse
@@ -15,21 +13,14 @@ from app.services.transitions import require_transition
 
 
 @pytest.fixture
-def db():
-    settings = get_settings()
-    if not settings.database_url:
-        pytest.skip("Database URL unavailable")
-    from sqlalchemy.engine import make_url
-    url = make_url(settings.database_url.get_secret_value()).set(
-        database="cashbridge_phase1_test_20261215")
-    engine = create_engine(url)
-    with engine.connect() as connection:
+def db(test_engine):
+    """Isolated test database (created and migrated by conftest); rolled back per test."""
+    with test_engine.connect() as connection:
         transaction = connection.begin()
         with Session(connection) as session:
             yield session
         if transaction.is_active:
             transaction.rollback()
-    engine.dispose()
 
 
 def fixture_records(db):

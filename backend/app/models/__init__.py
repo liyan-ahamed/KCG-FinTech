@@ -16,6 +16,8 @@ from app.models.business import (
                                  Invoice,
                                  InvoiceItem,
                                  Membership,
+                                 Notification,
+                                 NotificationPreference,
                                  Organization,
                                  OutboxEvent,
                                  Payment,
@@ -34,7 +36,8 @@ from app.models.business import (
 __all__ = ["AuditLog", "BankStatementImport", "BankTransaction", "CashLedgerEntry",
            "Customer", "Dispute", "DisputeMessage", "DocumentRequest", "FinancialAdjustment",
            "FinancialDocument", "FinancialObligation", "FinancingOffer", "FinancingRequest",
-           "InstalmentSchedule", "Invoice", "InvoiceItem", "Membership", "Organization",
+           "InstalmentSchedule", "Invoice", "InvoiceItem", "Membership", "Notification",
+           "NotificationPreference", "Organization",
            "OutboxEvent", "Payment", "PaymentAgreement", "PaymentAllocation", "PortalToken",
            "RazorpayPaymentLink", "ReconciliationDecision", "ReconciliationRecommendation",
            "RefreshToken", "Supplier", "User", "WebhookEvent"]

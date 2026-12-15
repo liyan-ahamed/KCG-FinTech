@@ -1,6 +1,6 @@
 # CashBridge frontend API contract, Phase 1
 
-All paths below are **planned**; Phase 1 registers no `/api/v1` business routes. The implemented HTTP routes are `/health`, `/health/ready` and `/health/db`. A planned route returns 404 until its workflow is implemented; the frontend must not treat it as a successful mock.
+Paths below are **planned** unless marked **(Phase 4: implemented)**. Implemented routes: `/health`, `/health/ready`, `/health/db` and the Phase 4 Payment Resolution Centre, negotiation, instalment, payment link, portal and notification routes listed in [phase4-payment-resolution.md](phase4-payment-resolution.md). A planned route returns 404 until its workflow is implemented; the frontend must not treat it as a successful mock.
 
 Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR paise**, with `currency: "INR"` where supplied. IDs are UUID strings; times are ISO 8601 UTC and dates are `YYYY-MM-DD`. Errors use `{ "detail": "reason" }`; validation errors use FastAPI's 422 `detail` list. Paginated lists use `{ "items": [...], "next_cursor": null }`. `Authorization: Bearer <access_token>` is required unless marked public or portal. The token's user must have an active membership in the `organization_id` in the path. A route must enforce that membership in the database; JWT roles alone are insufficient. Owner/admin manage staff and approvals; accountant confirms financial records; staff can draft and view. All writes require audit entries.
 
@@ -29,20 +29,20 @@ Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR p
 | Payments | `GET/POST /organizations/{org_id}/payments` | filters / `{customer_id,amount_paise,method,external_reference}` | list / Payment | Member / staff+ |
 | Payments | `POST /organizations/{org_id}/payments/{id}/approve` | `{}` | confirmed Payment | Accountant; cash requires explicit approval |
 | Payments | `POST /organizations/{org_id}/payments/{id}/allocations` | `{invoice_id,amount_paise,currency:"INR"}` | Allocation | Accountant |
-| Payments | `POST /organizations/{org_id}/invoices/{id}/payment-link` | `{}` | `{id,url,status}` | Staff+ |
+| Payments | `POST /organizations/{org_id}/invoices/{id}/payment-link` **(Phase 4: implemented)** | `{}` | `{id,url,status}` plus `purpose,amount_paise,instalment_id,expires_at`; 409 while an agreement governs the invoice or another link is active; 503 when Razorpay keys are unset | Staff+ |
 | Payments | `POST /webhooks/razorpay` | raw signed Razorpay payload | 204; duplicates safely acknowledged | Public, verified signature |
-| Portal | `POST /organizations/{org_id}/customers/{id}/portal-tokens` | `{expires_at}` | one-time portal URL | Staff+ |
-| Portal | `GET /portal/invoices` | none | visible invoice list | Portal token |
-| Portal | `GET /portal/invoices/{id}` | none | invoice and balance | Portal token |
-| Portal | `POST /portal/invoices/{id}/disputes` | `{reason}` | Dispute | Portal token |
-| Portal | `POST /portal/invoices/{id}/agreements` | `{proposed_due_date,instalments?}` | proposed Agreement | Portal token |
-| Disputes | `GET /organizations/{org_id}/disputes` | filters | list | Member |
-| Disputes | `GET /organizations/{org_id}/disputes/{id}` | none | Dispute, messages, requests | Member |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/messages` | `{body}` | Message | Staff+ or scoped portal |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/document-requests` | `{description}` | Document request | Staff+ |
-| Disputes | `POST /organizations/{org_id}/disputes/{id}/resolve` | `{resolution,reason}` | Dispute | Admin |
-| Negotiation | `GET /organizations/{org_id}/agreements` | filters | list | Member |
-| Negotiation | `POST /organizations/{org_id}/agreements/{id}/accept` | `{}` | Agreement | Admin |
+| Portal | `POST /organizations/{org_id}/customers/{id}/portal-tokens` **(Phase 4: implemented)** | `{expires_at, invoice_id?}` | `{id,customer_id,invoice_id,expires_at,token,portal_url}`; token shown once | Staff+ |
+| Portal | `GET /portal/invoices` **(Phase 4: implemented)** | none | paginated visible invoices | Portal token |
+| Portal | `GET /portal/invoices/{id}` **(Phase 4: implemented)** | none | invoice, balance, `active_agreement_id` | Portal token |
+| Portal | `POST /portal/invoices/{id}/disputes` **(Phase 4: implemented)** | `{reason, category?, disputed_amount_paise?, expected_payment_date?}` | Dispute | Portal token |
+| Portal | `POST /portal/invoices/{id}/agreements` **(Phase 4: implemented)** | `{proposed_due_date,instalments?}` plus optional `kind` and terms | proposed Agreement | Portal token |
+| Disputes | `GET /organizations/{org_id}/disputes` **(Phase 4: implemented)** | filters | list | Member |
+| Disputes | `GET /organizations/{org_id}/disputes/{id}` **(Phase 4: implemented)** | none | Dispute, messages, requests, documents | Member |
+| Disputes | `POST /organizations/{org_id}/disputes/{id}/messages` **(Phase 4: implemented)** | `{body}` | Message | Staff+; customers use `POST /portal/disputes/{id}/messages` |
+| Disputes | `POST /organizations/{org_id}/disputes/{id}/document-requests` **(Phase 4: implemented)** | `{description, due_date?}` | Document request | Staff+ |
+| Disputes | `POST /organizations/{org_id}/disputes/{id}/resolve` **(Phase 4: implemented)** | `{resolution:"resolved"\|"rejected",reason}` | Dispute | Owner/admin |
+| Negotiation | `GET /organizations/{org_id}/agreements` **(Phase 4: implemented)** | filters | list | Member |
+| Negotiation | `POST /organizations/{org_id}/agreements/{id}/accept` **(Phase 4: implemented)** | `{}` | Agreement (alias of `/approve`) | Owner/admin |
 | Reconciliation | `POST /organizations/{org_id}/bank-imports` | multipart CSV | Import with row counts | Accountant |
 | Reconciliation | `GET /organizations/{org_id}/bank-transactions` | filters | list | Accountant |
 | Reconciliation | `POST /organizations/{org_id}/bank-transactions/{id}/recommend` | `{}` | candidates, scores, factors, model_version | Accountant |
@@ -70,3 +70,14 @@ Example reconciliation recommendation, including multiple invoice and no match s
 ```
 
 No match uses `candidates: []`. A recommendation does not alter money or status. Accountant confirmation invokes the backend allocation service and can fail with 409 for stale balances.
+
+## Phase 4 contract changes
+
+All changes are additive; every Phase 1 request body above remains valid.
+
+- `DisputeResponse.status` adds `awaiting_customer`; responses add `category`, `priority`, `raised_by_type`, `disputed_amount_paise`, `expected_payment_date`, `resolution_reason`, `resolved_at`, `last_activity_at` (staff responses also `assigned_to`, `assigned_at`, `resolved_by`).
+- `AgreementResponse.status` adds `countered`, `expired`, `replaced`, `completed`; responses add `kind`, decision fields, terms and timestamps.
+- `InstalmentResponse` adds `invoice_id`, `sequence`, `paid_paise`, `remaining_paise`, `status`, `paid_at`, `missed_at`.
+- `DocumentRequestResponse` adds `direction`, `due_date`, `fulfilled_at`, `reviewed_at`, `review_note`.
+- Portal routes authenticate with `Authorization: Bearer <portal token>` (not a JWT). Document uploads are `multipart/form-data`.
+- New endpoints are listed in [phase4-payment-resolution.md](phase4-payment-resolution.md).

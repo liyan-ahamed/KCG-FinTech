@@ -1,1 +1,1 @@
-"""Reserved for a future Razorpay integration."""
+"""Razorpay integration: payment link client used by the payment link service."""
