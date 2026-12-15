@@ -1,1 +1,1 @@
-"""Reserved for a future Razorpay integration."""
+"""Razorpay Test Mode integration: API client and webhook signature verification."""

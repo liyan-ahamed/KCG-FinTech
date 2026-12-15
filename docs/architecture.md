@@ -1,8 +1,8 @@
 # Infrastructure architecture
 
-CashBridge is a modular monolith: the stateless FastAPI process can scale horizontally behind a load balancer. PostgreSQL is the durable source of truth; Redis is a broker, not a system of record. Alembic owns schema changes. Neither API startup nor worker startup runs migrations. Celery is configured but has no business tasks. The existing PostgreSQL installation remains separate from the optional Compose database.
+CashBridge is a modular monolith: the stateless FastAPI process can scale horizontally behind a load balancer. PostgreSQL is the durable source of truth; Redis is a broker, not a system of record. Alembic owns schema changes. Neither API startup nor worker startup runs migrations. Celery runs the payment outbox tasks and the Phase 4 reminder and email tasks (`app/tasks.py`); a single `beat` service schedules the outbox dispatcher, reminders and email delivery. The existing PostgreSQL installation remains separate from the optional Compose database.
 
-## Future webhook pipeline — design only
+## Webhook pipeline — implemented in Phase 3
 
 1. Verify Razorpay's signature using the exact raw request bytes and the configured webhook secret before trusting content. Reject invalid signatures.
 2. In one PostgreSQL transaction persist the event and an outbox record, enforcing a unique provider and provider event ID. Acknowledge only after commit. Duplicates return a safe acknowledgment.
@@ -10,7 +10,7 @@ CashBridge is a modular monolith: the stateless FastAPI process can scale horizo
 4. Workers use bounded retries with exponential backoff and jitter. Record attempts, failures and a dead-letter state in PostgreSQL. Controlled, audited replay must reuse the same event identity.
 5. Make processing idempotent with database constraints and transactionally recorded outcomes. Update related payment and invoice records atomically in one transaction. Serialize competing operations and apply provider version/time/state transition rules so out-of-order events cannot undo newer state; reconcile ambiguous events against the provider.
 
-The event and outbox tables now exist. The endpoint and dispatcher remain planned.
+Implemented by `app/api/v1/webhooks.py`, `app/services/{webhooks,outbox,payment_processing}.py` and `app/tasks.py`; see [payments-razorpay.md](payments-razorpay.md).
 
 ## Phase 1 entity relationships
 
@@ -45,14 +45,14 @@ Every business record has `organization_id`; composite foreign keys guard the ma
 |---|---|---|
 | Invoice | Staff creates draft; staff/admin issues after item total validation; admin voids only after financial review. `draft → issued → void` (draft may void). | Invoice and items. Issuance sets `issued_at`; no balance is stored. Void must not silently erase allocations. |
 | Partial/full payment | Accountant confirms bank/UPI; cash needs explicit accountant approval. Razorpay confirmation follows verified webhook. `pending → confirmed/failed`, `confirmed → refunded` with reversal handling. | Payment can fund several invoice allocations; invoice can receive many payments. Locked allocation validates both remaining amounts. |
-| Razorpay webhook | System verifies raw body signature, deduplicates provider event ID and persists event plus outbox atomically; worker processes idempotently. | Event, outbox, payment, allocations and audit. Duplicate event is acknowledged without repeating financial writes. Endpoint/worker still planned. |
+| Razorpay webhook | System verifies raw body signature, deduplicates provider event ID and persists event plus outbox atomically; worker processes idempotently. | Event, outbox, payment, allocations and audit. Duplicate event is acknowledged without repeating financial writes. Implemented in Phase 3. |
 | External bank/UPI | Accountant records transaction or imported statement, confirms payment, then allocates. | Bank transaction fingerprint and external ID prevent duplicate import; confirmed payment and allocation update derived balance. |
 | Cash | Staff records pending cash receipt; accountant approves after evidence check. | Pending payment cannot be allocated. Approval audit is required. |
-| Dispute/documents | Customer portal opens dispute; staff reviews and requests documents; admin resolves/rejects. `open → reviewing → resolved/rejected`. | Dispute, messages, document requests and document metadata. Invoice lifecycle and payment status remain independent; no balance change. |
-| Extension/instalments | Customer proposes; admin accepts/rejects; accepted schedule can later be cancelled with reason. | Agreement and instalment rows. Original invoice amount and balance remain unchanged. |
+| Dispute/documents | Customer portal opens a categorized resolution request; staff assign, message, upload and request documents or information; owner/admin resolves/rejects with a reason. `open → reviewing ⇄ awaiting_customer → resolved/rejected`. | Dispute, messages (incl. system events), document requests (both directions), stored documents, audit. No balance change; credits use the adjustment approval flow. |
+| Negotiation/instalments | Either party proposes or counters (extension, instalments, commitment; business-only early discount). Active only when the customer accepts and an owner/admin approves. `proposed → accepted/rejected/countered/expired/cancelled`, `accepted → completed/replaced/cancelled`. | One row per proposal (chain preserved), one active agreement per invoice, instalment rows fulfilled from allocations, conditional discount adjustment. Invoice total and due date never change. See [phase4-payment-resolution.md](phase4-payment-resolution.md). |
 | Reconciliation | Import validates fingerprints; recommender suggests; accountant confirms/corrects/rejects. | Import, transactions, recommendations, append-only decisions, payment/allocations. Confirmation uses the locked allocation service. |
 | ML recommendations | Model consumes read-only features and returns candidate sets, scores, factors, version and manual-review flag. | Recommendation only; no direct financial writes. See `backend/app/integrations/matching.py`. |
 | Working capital | Member views an as-of calculation from cash ledger, outstanding invoices and planned obligations. | Read-only calculation; no cached balance authority. |
 | Financing | Admin requests a simulation for an eligible issued invoice. | Request and simulated offer; no lender transaction or cash ledger entry. |
 
-`app/services/transitions.py` defines legal lifecycle edges. Approval, reversal, refund and issuance endpoints must use transactional services and audit records when Phase 2 activates them. No `/api/v1` business routes are registered in Phase 1. See [the frontend contract](api-contract-v1.md).
+`app/services/transitions.py` defines legal lifecycle edges. Phase 2 registers `/api/v1` routes for auth, organizations, memberships, customers, suppliers, invoices, the customer portal and audit-log reads (`app/api/v1/`). Invoice issuance and voiding use these transitions inside locked transactions with audit records. Invoices are `receivable` (customer) or `payable` (supplier); amounts are computed in `app/services/invoices.py`. Payment, adjustment, dispute, agreement, reconciliation, dashboard and financing endpoints remain planned. See [the frontend contract](api-contract-v1.md) and [the OpenAPI specification](openapi.json).

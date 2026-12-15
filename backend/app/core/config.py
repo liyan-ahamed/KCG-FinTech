@@ -28,6 +28,41 @@ class Settings(BaseSettings):
     razorpay_test_key_id: SecretStr | None = None
     razorpay_test_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
+    razorpay_api_base_url: str = "https://api.razorpay.com/v1"
+    razorpay_timeout_seconds: float = 10.0
+    # Verify each payment against the Razorpay API before booking it, when credentials exist.
+    razorpay_verify_payments: bool = True
+    payment_link_expiry_hours: int = 72
+    payment_link_callback_url: str | None = None
+    portal_token_max_days: int = 30
+    outbox_max_attempts: int = 8
+    outbox_backoff_base_seconds: float = 5.0
+    outbox_backoff_cap_seconds: float = 3600.0
+    outbox_stale_publish_seconds: int = 300
+    outbox_dispatch_interval_seconds: float = 5.0
+
+    def razorpay_credentials(self) -> tuple[str, str] | None:
+        """Return Test Mode credentials, preferring RAZORPAY_KEY_* over RAZORPAY_TEST_KEY_*."""
+        key_id = self.razorpay_key_id or self.razorpay_test_key_id
+        secret = self.razorpay_key_secret or self.razorpay_test_key_secret
+        if not key_id or not secret or not key_id.get_secret_value() or not secret.get_secret_value():
+            return None
+        return key_id.get_secret_value(), secret.get_secret_value()
+    # Phase 4: payment resolution, negotiation and reminders
+    business_timezone: str = "Asia/Kolkata"
+    document_storage_dir: str = "var/documents"
+    max_upload_bytes: int = 10 * 1024 * 1024
+    reminder_upcoming_days: int = 3
+    reminder_overdue_stages: list[int] = [1, 7, 14, 30]
+    offer_expiry_warning_hours: int = 48
+    # Optional email delivery through any SMTP server; disabled by default.
+    email_enabled: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_use_tls: bool = True
+    email_from: str | None = None
 
 
 @lru_cache

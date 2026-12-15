@@ -18,6 +18,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -60,8 +62,10 @@ class Membership(TenantRecord):
     __tablename__ = "organization_memberships"
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     role: Mapped[str] = mapped_column(String(30))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     __table_args__ = (UniqueConstraint("organization_id", "user_id"),
-                      CheckConstraint("role IN ('owner','admin','accountant','staff')"),)
+                      CheckConstraint("role IN ('owner','admin','accountant','staff','auditor')",
+                                      name="ck_membership_role"),)
 
 
 class RefreshToken(Record):
@@ -70,6 +74,8 @@ class RefreshToken(Record):
     token_hash: Mapped[str] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    family_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
+    replaced_by_id: Mapped[UUID | None] = mapped_column(Uuid)
 
 
 class Customer(TenantRecord):
@@ -78,6 +84,9 @@ class Customer(TenantRecord):
     email: Mapped[str | None] = mapped_column(String(320))
     phone: Mapped[str | None] = mapped_column(String(30))
     external_ref: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(500))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "external_ref"),)
 
@@ -86,25 +95,48 @@ class Supplier(TenantRecord):
     __tablename__ = "suppliers"
     name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320))
+    phone: Mapped[str | None] = mapped_column(String(30))
     external_ref: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(500))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "external_ref"),)
 
 
 class Invoice(TenantRecord):
     __tablename__ = "invoices"
-    customer_id: Mapped[UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(20), default="receivable",
+                                      server_default=text("'receivable'"))
+    customer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    supplier_id: Mapped[UUID | None] = mapped_column(Uuid)
     number: Mapped[str] = mapped_column(String(80))
+    issue_date: Mapped[datetime | None] = mapped_column(Date)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_date: Mapped[datetime | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    subtotal_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    discount_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     total_paise: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
+    notes: Mapped[str | None] = mapped_column(String(2000))
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    void_reason: Mapped[str | None] = mapped_column(String(500))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
                                            ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "supplier_id"],
+                                           ["suppliers.organization_id", "suppliers.id"],
+                                           name="fk_invoices_org_supplier"),
                       UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("organization_id", "number"),
                       CheckConstraint("total_paise >= 0"),
+                      CheckConstraint("subtotal_paise >= 0 AND discount_paise >= 0 "
+                                      "AND tax_paise >= 0", name="ck_invoice_amounts"),
+                      CheckConstraint("(kind = 'receivable' AND customer_id IS NOT NULL "
+                                      "AND supplier_id IS NULL) OR (kind = 'payable' "
+                                      "AND supplier_id IS NOT NULL AND customer_id IS NULL)",
+                                      name="ck_invoice_kind_party"),
                       CheckConstraint("currency = 'INR'"),
                       CheckConstraint("status IN ('draft','issued','void')"),)
 
@@ -115,9 +147,18 @@ class InvoiceItem(TenantRecord):
     description: Mapped[str] = mapped_column(String(500))
     quantity: Mapped[int] = mapped_column(Integer)
     unit_price_paise: Mapped[int] = mapped_column(BigInteger)
+    discount_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    tax_rate_bps: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    tax_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    line_total_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
-                      CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),)
+                      CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),
+                      CheckConstraint("discount_paise >= 0 AND tax_paise >= 0 "
+                                      "AND line_total_paise >= 0 AND tax_rate_bps >= 0 "
+                                      "AND tax_rate_bps <= 10000", name="ck_invoice_item_amounts"),
+                      Index("ix_invoice_items_invoice", "organization_id", "invoice_id"),)
 
 
 class FinancialDocument(TenantRecord):
@@ -128,19 +169,31 @@ class FinancialDocument(TenantRecord):
     content_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     uploaded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    source: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
-                                           ["invoices.organization_id", "invoices.id"]),)
+                                           ["invoices.organization_id", "invoices.id"]),
+                      CheckConstraint("source IN ('staff','customer')",
+                                      name="ck_financial_documents_source"),)
 
 
 class PortalToken(TenantRecord):
     __tablename__ = "portal_tokens"
     customer_id: Mapped[UUID] = mapped_column(Uuid)
+    # Optional: scope a portal token to a single invoice; otherwise the customer's invoices.
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id",
+                                                    name="fk_portal_tokens_created_by"))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
-                                           ["customers.organization_id", "customers.id"]),)
+                                           ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "invoice_id"],
+                                           ["invoices.organization_id", "invoices.id"],
+                                           name="fk_portal_tokens_org_invoice"),)
 
 
 class Payment(TenantRecord):
@@ -153,12 +206,32 @@ class Payment(TenantRecord):
     provider_payment_id: Mapped[str | None] = mapped_column(String(150))
     external_reference: Mapped[str | None] = mapped_column(String(150))
     approved_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    # Phase 3 provider details. Captured Razorpay funds are not bank cash until settled.
+    payment_link_id: Mapped[UUID | None] = mapped_column(Uuid)
+    provider_order_id: Mapped[str | None] = mapped_column(String(150))
+    method_detail: Mapped[str | None] = mapped_column(String(30))
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refunded_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    requires_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    review_reason: Mapped[str | None] = mapped_column(String(300))
+    settlement_status: Mapped[str] = mapped_column(String(20), default="not_applicable",
+                                                   server_default="not_applicable")
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification_source: Mapped[str | None] = mapped_column(String(30))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
                                            ["customers.organization_id", "customers.id"]),
+                      ForeignKeyConstraint(["organization_id", "payment_link_id"],
+                                           ["razorpay_payment_links.organization_id",
+                                            "razorpay_payment_links.id"],
+                                           name="fk_payments_org_payment_link"),
                       UniqueConstraint("organization_id", "id"),
                       UniqueConstraint("provider", "provider_payment_id"),
                       UniqueConstraint("organization_id", "method", "external_reference"),
                       CheckConstraint("amount_paise > 0"),
+                      CheckConstraint("refunded_paise >= 0 AND refunded_paise <= amount_paise",
+                                      name="ck_payments_refunded_range"),
+                      CheckConstraint("settlement_status IN ('not_applicable','unsettled','settled')",
+                                      name="ck_payments_settlement_status"),
                       CheckConstraint("status IN ('pending','confirmed','failed','refunded')"),
                       CheckConstraint("method IN ('razorpay','bank','upi','cash')"),)
 
@@ -185,10 +258,19 @@ class FinancialAdjustment(TenantRecord):
     status: Mapped[str] = mapped_column(String(20), default="proposed")
     reason: Mapped[str] = mapped_column(String(500))
     approved_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    # Set when the adjustment is the conditional outcome of a negotiated agreement.
+    agreement_id: Mapped[UUID | None] = mapped_column(Uuid, unique=True)
     __table_args__ = (ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
+                      ForeignKeyConstraint(["organization_id", "agreement_id"],
+                                           ["payment_agreements.organization_id",
+                                            "payment_agreements.id"],
+                                           name="fk_financial_adjustments_org_agreement"),
                       CheckConstraint("status IN ('proposed','approved','rejected','reversed')"),
                       CheckConstraint("amount_paise <> 0"),)
+
+
+ACTIVE_LINK_STATUSES = ("created", "partially_paid")
 
 
 class RazorpayPaymentLink(TenantRecord):
@@ -197,8 +279,36 @@ class RazorpayPaymentLink(TenantRecord):
     provider_link_id: Mapped[str] = mapped_column(String(150), unique=True)
     url: Mapped[str] = mapped_column(String(1000))
     status: Mapped[str] = mapped_column(String(30))
+    # Phase 4: links collect either the invoice balance or one instalment.
+    purpose: Mapped[str] = mapped_column(String(20), default="invoice", server_default="invoice")
+    instalment_id: Mapped[UUID | None] = mapped_column(Uuid)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    amount_paid_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    accept_partial: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    reference_id: Mapped[str | None] = mapped_column(String(40))
+    provider_order_id: Mapped[str | None] = mapped_column(String(150), index=True)
+    expire_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_reason: Mapped[str | None] = mapped_column(String(200))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (ForeignKeyConstraint(["organization_id", "invoice_id"],
-                                           ["invoices.organization_id", "invoices.id"]),)
+                                           ["invoices.organization_id", "invoices.id"]),
+                      ForeignKeyConstraint(["organization_id", "instalment_id"],
+                                           ["instalment_schedules.organization_id",
+                                            "instalment_schedules.id"],
+                                           name="fk_payment_links_org_instalment"),
+                      CheckConstraint("purpose IN ('invoice','instalment')",
+                                      name="ck_payment_links_purpose"),
+                      UniqueConstraint("organization_id", "id", name="uq_payment_links_org_id"),
+                      UniqueConstraint("reference_id", name="uq_payment_links_reference_id"),
+                      CheckConstraint("amount_paise >= 0 AND amount_paid_paise >= 0",
+                                      name="ck_payment_links_amounts"),
+                      CheckConstraint("status IN ('created','partially_paid','paid',"
+                                      "'cancel_pending','cancelled','expired')",
+                                      name="ck_payment_links_status"),
+                      # At most one active link per invoice prevents duplicate live links.
+                      Index("uq_payment_links_one_active", "invoice_id", unique=True,
+                            postgresql_where=text("status IN ('created','partially_paid')")),)
 
 
 class WebhookEvent(Record):
@@ -208,7 +318,16 @@ class WebhookEvent(Record):
     payload: Mapped[dict] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), default="received")
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    __table_args__ = (UniqueConstraint("provider", "provider_event_id"),)
+    event_type: Mapped[str | None] = mapped_column(String(100))
+    organization_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey(
+        "organizations.id", name="fk_webhook_events_organization"),
+                                                         index=True)
+    provider_payment_id: Mapped[str | None] = mapped_column(String(150), index=True)
+    error: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (UniqueConstraint("provider", "provider_event_id"),
+                      CheckConstraint("status IN ('received','processed','ignored',"
+                                      "'needs_review','superseded','failed')",
+                                      name="ck_webhook_events_status"),)
 
 
 class OutboxEvent(Record):
@@ -219,21 +338,88 @@ class OutboxEvent(Record):
     status: Mapped[str] = mapped_column(String(20), default="pending")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    __table_args__ = (Index("ix_outbox_status_created", "status", "created_at"),)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=8, server_default="8")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc,
+                                                      server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (Index("ix_outbox_status_created", "status", "created_at"),
+                      Index("ix_outbox_status_next_attempt", "status", "next_attempt_at"),
+                      CheckConstraint("status IN ('pending','published','processed','dead')",
+                                      name="ck_outbox_events_status"),
+                      CheckConstraint("attempts >= 0 AND max_attempts > 0",
+                                      name="ck_outbox_events_attempts"),)
+
+
+class PaymentRefund(TenantRecord):
+    __tablename__ = "payment_refunds"
+    payment_id: Mapped[UUID] = mapped_column(Uuid)
+    provider: Mapped[str] = mapped_column(String(30))
+    provider_refund_id: Mapped[str] = mapped_column(String(150))
+    amount_paise: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(20), default="processed")
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "payment_id"],
+                                           ["payments.organization_id", "payments.id"]),
+                      UniqueConstraint("provider", "provider_refund_id"),
+                      CheckConstraint("amount_paise > 0"),
+                      CheckConstraint("status IN ('processed')"),)
+
+
+class PaymentReceipt(TenantRecord):
+    __tablename__ = "payment_receipts"
+    payment_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
+    receipt_number: Mapped[str] = mapped_column(String(40))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "payment_id"],
+                                           ["payments.organization_id", "payments.id"]),
+                      UniqueConstraint("organization_id", "receipt_number"),)
+
+
+DISPUTE_CATEGORIES = ("general", "incorrect_amount", "incomplete_delivery", "quality_issue",
+                      "missing_documents", "approval_delay", "expected_payment_date")
+DISPUTE_STATUSES = ("open", "reviewing", "awaiting_customer", "resolved", "rejected")
+PRIORITIES = ("low", "medium", "high", "urgent")
+
+
+def _in(values: tuple[str, ...]) -> str:
+    return ",".join(f"'{value}'" for value in values)
 
 
 class Dispute(TenantRecord):
+    """A customer resolution request. Never changes invoice balances by itself."""
     __tablename__ = "disputes"
     invoice_id: Mapped[UUID] = mapped_column(Uuid)
     customer_id: Mapped[UUID] = mapped_column(Uuid)
     status: Mapped[str] = mapped_column(String(20), default="open")
     reason: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(30), default="general", server_default="general")
+    priority: Mapped[str] = mapped_column(String(10), default="medium", server_default="medium")
+    raised_by_type: Mapped[str] = mapped_column(String(20), default="customer",
+                                                server_default="customer")
+    disputed_amount_paise: Mapped[int | None] = mapped_column(BigInteger)
+    expected_payment_date: Mapped[datetime | None] = mapped_column(Date)
+    assigned_to: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_reason: Mapped[str | None] = mapped_column(Text)
+    resolved_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
                       ForeignKeyConstraint(["organization_id", "customer_id"],
                                            ["customers.organization_id", "customers.id"]),
-                      CheckConstraint("status IN ('open','reviewing','resolved','rejected')"),)
+                      CheckConstraint(f"status IN ({_in(DISPUTE_STATUSES)})",
+                                      name="disputes_status_check"),
+                      CheckConstraint(f"category IN ({_in(DISPUTE_CATEGORIES)})",
+                                      name="ck_disputes_category"),
+                      CheckConstraint(f"priority IN ({_in(PRIORITIES)})",
+                                      name="ck_disputes_priority"),
+                      CheckConstraint("raised_by_type IN ('customer','staff')",
+                                      name="ck_disputes_raised_by_type"),
+                      CheckConstraint("disputed_amount_paise IS NULL OR disputed_amount_paise > 0",
+                                      name="ck_disputes_disputed_amount"),
+                      Index("ix_disputes_org_status", "organization_id", "status"),)
 
 
 class DisputeMessage(TenantRecord):
@@ -241,34 +427,115 @@ class DisputeMessage(TenantRecord):
     dispute_id: Mapped[UUID] = mapped_column(Uuid)
     sender_type: Mapped[str] = mapped_column(String(20))
     body: Mapped[str] = mapped_column(Text)
-    __table_args__ = (ForeignKeyConstraint(["organization_id", "dispute_id"],
-                                           ["disputes.organization_id", "disputes.id"]),)
-
-
-class DocumentRequest(TenantRecord):
-    __tablename__ = "document_requests"
-    dispute_id: Mapped[UUID] = mapped_column(Uuid)
-    description: Mapped[str] = mapped_column(String(500))
-    status: Mapped[str] = mapped_column(String(20), default="open")
+    author_user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     document_id: Mapped[UUID | None] = mapped_column(Uuid)
     __table_args__ = (ForeignKeyConstraint(["organization_id", "dispute_id"],
                                            ["disputes.organization_id", "disputes.id"]),
                       ForeignKeyConstraint(["organization_id", "document_id"],
                                            ["financial_documents.organization_id",
+                                            "financial_documents.id"],
+                                           name="fk_dispute_messages_org_document"),
+                      CheckConstraint("sender_type IN ('customer','staff','system')",
+                                      name="ck_dispute_messages_sender_type"),
+                      Index("ix_dispute_messages_dispute", "dispute_id", "created_at"),)
+
+
+class DocumentRequest(TenantRecord):
+    """to_customer: staff asks the customer; to_business: customer asks for PO/delivery docs."""
+    __tablename__ = "document_requests"
+    dispute_id: Mapped[UUID] = mapped_column(Uuid)
+    description: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    document_id: Mapped[UUID | None] = mapped_column(Uuid)
+    direction: Mapped[str] = mapped_column(String(20), default="to_customer",
+                                           server_default="to_customer")
+    requested_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    due_date: Mapped[datetime | None] = mapped_column(Date)
+    fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "dispute_id"],
+                                           ["disputes.organization_id", "disputes.id"]),
+                      ForeignKeyConstraint(["organization_id", "document_id"],
+                                           ["financial_documents.organization_id",
                                             "financial_documents.id"]),
-                      CheckConstraint("status IN ('open','submitted','accepted','rejected')"),)
+                      CheckConstraint("status IN ('open','submitted','accepted','rejected')"),
+                      CheckConstraint("direction IN ('to_customer','to_business')",
+                                      name="ck_document_requests_direction"),)
+
+
+AGREEMENT_KINDS = ("extension", "instalment", "commitment", "early_discount")
+AGREEMENT_STATUSES = ("proposed", "accepted", "rejected", "cancelled", "countered", "expired",
+                      "replaced", "completed")
+DECISIONS = ("pending", "accepted", "rejected")
+INSTALMENT_STATUSES = ("pending", "partially_paid", "paid", "missed", "cancelled")
 
 
 class PaymentAgreement(TenantRecord):
+    """One negotiation proposal. Counteroffers create a new row; earlier rows are preserved."""
     __tablename__ = "payment_agreements"
     invoice_id: Mapped[UUID] = mapped_column(Uuid)
     status: Mapped[str] = mapped_column(String(20), default="proposed")
     proposed_due_date: Mapped[datetime | None] = mapped_column(Date)
     approved_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20), default="extension", server_default="extension")
+    proposed_by_type: Mapped[str] = mapped_column(String(20), default="customer",
+                                                  server_default="customer")
+    proposed_by_user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    previous_agreement_id: Mapped[UUID | None] = mapped_column(Uuid)
+    replaces_agreement_id: Mapped[UUID | None] = mapped_column(Uuid)
+    payable_paise: Mapped[int | None] = mapped_column(BigInteger)
+    amount_paise: Mapped[int | None] = mapped_column(BigInteger)
+    discount_paise: Mapped[int | None] = mapped_column(BigInteger)
+    discount_deadline: Mapped[datetime | None] = mapped_column(Date)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    proposed_schedule: Mapped[list | None] = mapped_column(JSON)
+    eligibility: Mapped[dict | None] = mapped_column(JSON)
+    note: Mapped[str | None] = mapped_column(Text)
+    customer_decision: Mapped[str] = mapped_column(String(20), default="pending",
+                                                   server_default="pending")
+    business_decision: Mapped[str] = mapped_column(String(20), default="pending",
+                                                   server_default="pending")
+    customer_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    business_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
-                      CheckConstraint("status IN ('proposed','accepted','rejected','cancelled')"),)
+                      ForeignKeyConstraint(["organization_id", "previous_agreement_id"],
+                                           ["payment_agreements.organization_id",
+                                            "payment_agreements.id"],
+                                           name="fk_payment_agreements_org_previous"),
+                      ForeignKeyConstraint(["organization_id", "replaces_agreement_id"],
+                                           ["payment_agreements.organization_id",
+                                            "payment_agreements.id"],
+                                           name="fk_payment_agreements_org_replaces"),
+                      CheckConstraint(f"status IN ({_in(AGREEMENT_STATUSES)})",
+                                      name="payment_agreements_status_check"),
+                      CheckConstraint(f"kind IN ({_in(AGREEMENT_KINDS)})",
+                                      name="ck_payment_agreements_kind"),
+                      CheckConstraint("proposed_by_type IN ('customer','business')",
+                                      name="ck_payment_agreements_proposed_by_type"),
+                      CheckConstraint(f"customer_decision IN ({_in(DECISIONS)})",
+                                      name="ck_payment_agreements_customer_decision"),
+                      CheckConstraint(f"business_decision IN ({_in(DECISIONS)})",
+                                      name="ck_payment_agreements_business_decision"),
+                      CheckConstraint("(payable_paise IS NULL OR payable_paise > 0) AND "
+                                      "(amount_paise IS NULL OR amount_paise > 0) AND "
+                                      "(discount_paise IS NULL OR discount_paise > 0)",
+                                      name="ck_payment_agreements_amounts"),
+                      # One open proposal and one active agreement per invoice.
+                      Index("uq_payment_agreements_open_invoice", "organization_id", "invoice_id",
+                            unique=True, postgresql_where=text("status = 'proposed'")),
+                      Index("uq_payment_agreements_active_invoice", "organization_id",
+                            "invoice_id", unique=True,
+                            postgresql_where=text("status = 'accepted'")),)
 
 
 class InstalmentSchedule(TenantRecord):
@@ -276,9 +543,27 @@ class InstalmentSchedule(TenantRecord):
     agreement_id: Mapped[UUID] = mapped_column(Uuid)
     due_date: Mapped[datetime] = mapped_column(Date)
     amount_paise: Mapped[int] = mapped_column(BigInteger)
-    __table_args__ = (ForeignKeyConstraint(["organization_id", "agreement_id"],
+    invoice_id: Mapped[UUID] = mapped_column(Uuid)
+    sequence: Mapped[int] = mapped_column(Integer)
+    paid_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    missed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("organization_id", "id"),
+                      ForeignKeyConstraint(["organization_id", "agreement_id"],
                                            ["payment_agreements.organization_id", "payment_agreements.id"]),
-                      CheckConstraint("amount_paise > 0"),)
+                      ForeignKeyConstraint(["organization_id", "invoice_id"],
+                                           ["invoices.organization_id", "invoices.id"],
+                                           name="fk_instalment_schedules_org_invoice"),
+                      UniqueConstraint("agreement_id", "sequence",
+                                       name="uq_instalment_schedules_agreement_sequence"),
+                      CheckConstraint("amount_paise > 0"),
+                      CheckConstraint("paid_paise >= 0 AND paid_paise <= amount_paise",
+                                      name="ck_instalment_schedules_paid"),
+                      CheckConstraint(f"status IN ({_in(INSTALMENT_STATUSES)})",
+                                      name="ck_instalment_schedules_status"),
+                      Index("ix_instalment_schedules_status_due", "organization_id", "status",
+                            "due_date"),)
 
 
 class BankStatementImport(TenantRecord):
@@ -389,8 +674,11 @@ class FinancingOffer(TenantRecord):
                       CheckConstraint("advance_paise > 0 AND fee_paise >= 0 AND repayment_paise > 0"),)
 
 
-class AuditLog(TenantRecord):
+class AuditLog(Record):
     __tablename__ = "audit_logs"
+    # Nullable: authentication events (register, login) happen outside any organization.
+    organization_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("organizations.id"),
+                                                         index=True)
     actor_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     action: Mapped[str] = mapped_column(String(100))
     entity_type: Mapped[str] = mapped_column(String(100))
@@ -398,3 +686,67 @@ class AuditLog(TenantRecord):
     before: Mapped[dict | None] = mapped_column(JSON)
     after: Mapped[dict | None] = mapped_column(JSON)
     __table_args__ = (Index("ix_audit_entity", "organization_id", "entity_type", "entity_id"),)
+
+
+NOTIFICATION_CATEGORIES = ("invoice_upcoming", "invoice_overdue", "instalment_upcoming",
+                           "instalment_missed", "commitment_missed", "offer_expiring",
+                           "dispute_update", "negotiation_update")
+
+
+class Notification(TenantRecord):
+    """In-app notification; dedupe_key makes scheduled reminders idempotent."""
+    __tablename__ = "notifications"
+    recipient_type: Mapped[str] = mapped_column(String(20))
+    user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    customer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    category: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    entity_type: Mapped[str | None] = mapped_column(String(50))
+    entity_id: Mapped[UUID | None] = mapped_column(Uuid)
+    dedupe_key: Mapped[str] = mapped_column(String(200))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_status: Mapped[str] = mapped_column(String(20), default="not_requested",
+                                              server_default="not_requested")
+    email_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
+                                           ["customers.organization_id", "customers.id"],
+                                           name="fk_notifications_org_customer"),
+                      UniqueConstraint("organization_id", "dedupe_key",
+                                       name="uq_notifications_org_dedupe"),
+                      CheckConstraint("recipient_type IN ('user','customer','organization')",
+                                      name="ck_notifications_recipient_type"),
+                      CheckConstraint("(recipient_type = 'user' AND user_id IS NOT NULL) OR "
+                                      "(recipient_type = 'customer' AND customer_id IS NOT NULL) "
+                                      "OR recipient_type = 'organization'",
+                                      name="ck_notifications_recipient"),
+                      CheckConstraint(f"category IN ({_in(NOTIFICATION_CATEGORIES)})",
+                                      name="ck_notifications_category"),
+                      CheckConstraint("email_status IN ('not_requested','pending','sent',"
+                                      "'skipped','failed')",
+                                      name="ck_notifications_email_status"),
+                      Index("ix_notifications_recipient", "organization_id", "recipient_type",
+                            "user_id", "customer_id", "created_at"),)
+
+
+class NotificationPreference(TenantRecord):
+    """Per user or per customer channel choices by category; absence means defaults."""
+    __tablename__ = "notification_preferences"
+    user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    customer_id: Mapped[UUID | None] = mapped_column(Uuid)
+    category: Mapped[str] = mapped_column(String(30))
+    in_app: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    email: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    __table_args__ = (ForeignKeyConstraint(["organization_id", "customer_id"],
+                                           ["customers.organization_id", "customers.id"],
+                                           name="fk_notification_preferences_org_customer"),
+                      CheckConstraint("(user_id IS NULL) <> (customer_id IS NULL)",
+                                      name="ck_notification_preferences_owner"),
+                      CheckConstraint(f"category IN ({_in(NOTIFICATION_CATEGORIES)})",
+                                      name="ck_notification_preferences_category"),
+                      Index("uq_notification_preferences_user", "organization_id", "user_id",
+                            "category", unique=True,
+                            postgresql_where=text("user_id IS NOT NULL")),
+                      Index("uq_notification_preferences_customer", "organization_id",
+                            "customer_id", "category", unique=True,
+                            postgresql_where=text("customer_id IS NOT NULL")),)

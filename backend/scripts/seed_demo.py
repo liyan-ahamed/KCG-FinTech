@@ -50,7 +50,8 @@ def main() -> None:
         session.add_all([customer, supplier])
         session.flush()
         invoice = Invoice(organization_id=organization.id, customer_id=customer.id,
-                          number="DEMO-2026-001", status="issued", total_paise=125_000,
+                          number="DEMO-2026-001", status="issued", subtotal_paise=125_000,
+                          total_paise=125_000, issue_date=date.today(),
                           issued_at=datetime.now(UTC), due_date=date.today() + timedelta(days=14))
         payment = Payment(organization_id=organization.id, customer_id=customer.id,
                           amount_paise=50_000, method="upi", status="confirmed",

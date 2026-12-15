@@ -17,14 +17,14 @@ def outstanding_paise(session: Session, organization_id: UUID, invoice_id: UUID)
                                                    Invoice.id == invoice_id))
     if invoice is None:
         raise AllocationError("Invoice not found in organization")
-    allocated = session.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount_paise), 0))
+    allocated = int(session.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount_paise), 0))
                                .where(PaymentAllocation.organization_id == organization_id,
                                       PaymentAllocation.invoice_id == invoice_id,
-                                      PaymentAllocation.status == "active"))
-    adjustments = session.scalar(select(func.coalesce(func.sum(FinancialAdjustment.amount_paise), 0))
+                                      PaymentAllocation.status == "active")))
+    adjustments = int(session.scalar(select(func.coalesce(func.sum(FinancialAdjustment.amount_paise), 0))
                                  .where(FinancialAdjustment.organization_id == organization_id,
                                         FinancialAdjustment.invoice_id == invoice_id,
-                                        FinancialAdjustment.status == "approved"))
+                                        FinancialAdjustment.status == "approved")))
     return invoice.total_paise + adjustments - allocated
 
 
@@ -44,11 +44,11 @@ def allocate_payment(session: Session, organization_id: UUID, payment_id: UUID,
         raise AllocationError("Payment must be confirmed and invoice issued")
     if payment.customer_id and payment.customer_id != invoice.customer_id:
         raise AllocationError("Payment and invoice customers differ")
-    used = session.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount_paise), 0))
+    used = int(session.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount_paise), 0))
                           .where(PaymentAllocation.organization_id == organization_id,
                                  PaymentAllocation.payment_id == payment_id,
-                                 PaymentAllocation.status == "active"))
-    if amount_paise > payment.amount_paise - used:
+                                 PaymentAllocation.status == "active")))
+    if amount_paise > payment.amount_paise - payment.refunded_paise - used:
         raise AllocationError("Allocation exceeds available payment")
     if amount_paise > outstanding_paise(session, organization_id, invoice_id):
         raise AllocationError("Allocation exceeds invoice balance")
@@ -56,6 +56,9 @@ def allocate_payment(session: Session, organization_id: UUID, payment_id: UUID,
                                    invoice_id=invoice_id, amount_paise=amount_paise)
     session.add(allocation)
     session.flush()
+    # Verified payments fulfil instalments of an active agreement (Phase 4).
+    from app.services.instalments import sync_invoice
+    sync_invoice(session, organization_id, invoice_id)
     return allocation
 
 
@@ -76,4 +79,10 @@ def approve_adjustment(session: Session, organization_id: UUID, adjustment_id: U
     adjustment.status = "approved"
     adjustment.approved_by = approver_id
     session.flush()
+    from app.services.instalments import sync_invoice
+    sync_invoice(session, organization_id, invoice.id)
+    # Live payment links for the old balance must not be paid; retire them (invoice is locked).
+    from app.services.payment_links import invalidate_stale_links
+    invalidate_stale_links(session, organization_id, invoice.id,
+                           reason="Balance changed by approved adjustment")
     return adjustment
