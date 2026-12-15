@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import inspect
+from sqlalchemy import LargeBinary, inspect
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -62,7 +62,10 @@ def _jsonable(value: Any) -> Any:
 
 def snapshot(entity: Any, fields: tuple[str, ...] | None = None) -> dict:
     mapper = inspect(entity).mapper
-    names = fields or tuple(column.key for column in mapper.column_attrs)
+    # Binary columns (document bytes) never go into audit snapshots.
+    names = fields or tuple(attr.key for attr in mapper.column_attrs
+                            if not any(isinstance(col.type, LargeBinary) for col in attr.columns)
+                            and not attr.deferred)
     return {name: _jsonable(getattr(entity, name)) for name in names}
 
 

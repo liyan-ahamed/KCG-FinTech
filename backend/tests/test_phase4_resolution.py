@@ -9,7 +9,7 @@ from app.services.allocations import outstanding_paise
 from app.services.common import business_today, now
 from tests.conftest import portal_headers
 
-PDF = ("po.pdf", b"%PDF-1.4 purchase order", "application/pdf")
+PDF = ("po.pdf", b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "application/pdf")
 
 
 def raise_dispute(client, headers, invoice_id, **body):
@@ -140,7 +140,7 @@ def test_upload_limits(client, session, world):
     dispute_id = raise_dispute(client, headers, world.invoice_id).json()["id"]
     url = f"/api/v1/portal/disputes/{dispute_id}/documents"
     assert client.post(url, headers=headers, files={"file": ("a.exe", b"MZ", "application/x-msdownload")}
-                       ).status_code == 400
+                       ).status_code == 415
     assert client.post(url, headers=headers,
                        files={"file": ("big.pdf", b"x" * 4096, "application/pdf")}
                        ).status_code == 413

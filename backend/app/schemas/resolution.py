@@ -7,7 +7,14 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    model_validator,
+)
 
 from app.schemas.business import Page  # noqa: F401  re-exported {items,next_cursor} envelope
 
@@ -104,15 +111,41 @@ class DocumentRequestResponse(ORM):
     review_note: str | None
 
 
+# Every stored document type (app.models.business.DOCUMENT_TYPES).
+DocumentType = Literal["invoice", "purchase_order", "delivery_receipt", "credit_note",
+                       "payment_receipt", "bank_statement", "dispute_evidence", "other"]
+# Types accepted by the general document upload routes. Bank statements are imported through
+# the reconciliation routes and dispute evidence through the dispute routes.
+UploadDocumentType = Literal["invoice", "purchase_order", "delivery_receipt", "credit_note",
+                             "payment_receipt", "other"]
+DisputeDocumentType = Literal["dispute_evidence", "invoice", "purchase_order",
+                              "delivery_receipt", "credit_note", "payment_receipt", "other"]
+
+
 class DocumentResponse(ORM):
+    """Document metadata. File bytes are never part of JSON responses; fetch them from the
+    `/content` (inline view) or `/download` (attachment) routes."""
     id: UUID
     created_at: datetime
     invoice_id: UUID | None
+    payment_id: UUID | None = None
+    dispute_id: UUID | None = None
+    document_type: DocumentType = "other"
     filename: str
     content_type: str
     sha256: str
     size_bytes: int | None
     source: Literal["staff", "customer"]
+
+    @computed_field
+    @property
+    def uploaded_at(self) -> datetime:
+        return self.created_at
+
+
+class StaffDocumentResponse(DocumentResponse):
+    organization_id: UUID
+    uploaded_by: UUID | None
 
 
 class DocumentUploadResponse(BaseModel):
@@ -130,6 +163,12 @@ class DisputeDetail(BaseModel):
 class StaffDisputeDetail(DisputeDetail):
     dispute: StaffDisputeResponse
     messages: list[StaffDisputeMessageResponse]
+    documents: list[StaffDocumentResponse]
+
+
+class StaffDocumentUploadResponse(BaseModel):
+    document: StaffDocumentResponse
+    message: StaffDisputeMessageResponse
 
 
 class DisputeAssignment(BaseModel):

@@ -1,7 +1,7 @@
 """Secure customer portal endpoints. Every route is scoped to the token's customer and, when
 the token is invoice-scoped, to that single invoice. Unauthorized resources return 404."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -11,7 +11,13 @@ from app.api.dependencies import DB, PortalCustomerContext, portal_customer
 from app.api.v1.common import payment_errors
 from app.api.v1.negotiation_common import agreement_detail, terms_from
 from app.api.v1.notifications import preference_list
-from app.api.v1.resolution_common import Limit, paginate, portal_actor, read_upload
+from app.api.v1.resolution_common import (
+    Limit,
+    paginate,
+    portal_actor,
+    read_upload,
+    upload_limit,
+)
 from app.integrations.razorpay.client import get_razorpay_client
 from app.models import (
     Dispute,
@@ -50,6 +56,8 @@ from app.services.payment_links import create_or_reuse_link
 from app.services.portal import portal_invoice
 
 router = APIRouter(prefix="/portal", tags=["customer-portal"])
+CustomerDisputeDocumentType = Literal["dispute_evidence", "purchase_order", "delivery_receipt",
+                                      "payment_receipt", "other"]
 Portal = Annotated[PortalCustomerContext, Depends(portal_customer)]
 
 
@@ -152,13 +160,17 @@ def request_documents(dispute_id: UUID, body: DocumentRequestCreate, ctx: Portal
              status_code=201)
 def upload_document(dispute_id: UUID, ctx: Portal, db: DB, file: Annotated[UploadFile, File()],
                     note: Annotated[str | None, Form(max_length=2000)] = None,
-                    document_request_id: Annotated[UUID | None, Form()] = None):
+                    document_request_id: Annotated[UUID | None, Form()] = None,
+                    document_type: Annotated[CustomerDisputeDocumentType, Form()] =
+                    "dispute_evidence"):
+    """Customer evidence for a dispute: PNG, JPEG, WebP or PDF up to 5 MB."""
     content = read_upload(file)
     dispute = _dispute(db, ctx, dispute_id, for_update=True)
     document, message = dispute_service.upload_document(
         db, dispute, portal_actor(ctx), filename=file.filename or "document",
         content_type=file.content_type or "", content=content, note=note,
-        document_request_id=document_request_id)
+        document_request_id=document_request_id, document_type=document_type,
+        max_bytes=upload_limit())
     db.commit()
     return {"document": document, "message": message}
 

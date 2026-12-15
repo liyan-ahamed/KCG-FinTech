@@ -14,25 +14,32 @@ from app.api.dependencies import (
     StaffContext,
     org_member,
 )
-from app.api.v1.resolution_common import Limit, paginate, read_upload, staff_actor
+from app.api.v1.resolution_common import (
+    Limit,
+    paginate,
+    read_upload,
+    staff_actor,
+    upload_limit,
+)
 from app.models import AuditLog, Dispute
 from app.schemas.business import AuditLogResponse
 from app.schemas.resolution import (
     DisputeAssignment,
     DisputeCategory,
+    DisputeDocumentType,
     DisputeMessageCreate,
     DisputeResolution,
     DisputeStatus,
     DocumentRequestCreate,
     DocumentRequestResponse,
     DocumentRequestReview,
-    DocumentUploadResponse,
     InformationRequest,
     Page,
     Priority,
     StaffDisputeDetail,
     StaffDisputeMessageResponse,
     StaffDisputeResponse,
+    StaffDocumentUploadResponse,
 )
 from app.services import disputes as service
 
@@ -137,16 +144,20 @@ def review_document_request(dispute_id: UUID, request_id: UUID, body: DocumentRe
     return request
 
 
-@router.post("/{dispute_id}/documents", response_model=DocumentUploadResponse, status_code=201)
+@router.post("/{dispute_id}/documents", response_model=StaffDocumentUploadResponse,
+             status_code=201)
 def upload_document(dispute_id: UUID, ctx: Member, db: DB, file: Annotated[UploadFile, File()],
                     note: Annotated[str | None, Form(max_length=2000)] = None,
-                    document_request_id: Annotated[UUID | None, Form()] = None):
+                    document_request_id: Annotated[UUID | None, Form()] = None,
+                    document_type: Annotated[DisputeDocumentType, Form()] = "dispute_evidence"):
+    """Attach a PNG, JPEG, WebP or PDF (max 5 MB) to the dispute."""
     content = read_upload(file)
     dispute = service.get_dispute(db, ctx.organization_id, dispute_id, for_update=True)
     document, message = service.upload_document(
         db, dispute, staff_actor(ctx), filename=file.filename or "document",
         content_type=file.content_type or "", content=content, note=note,
-        document_request_id=document_request_id)
+        document_request_id=document_request_id, document_type=document_type,
+        max_bytes=upload_limit())
     db.commit()
     return {"document": document, "message": message}
 

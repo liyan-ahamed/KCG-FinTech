@@ -47,7 +47,6 @@ services:
       RAZORPAY_TEST_KEY_ID: ${RAZORPAY_TEST_KEY_ID:-}
       RAZORPAY_TEST_KEY_SECRET: ${RAZORPAY_TEST_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
-      DOCUMENT_STORAGE_DIR: /app/var/documents
       BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Asia/Kolkata}
       EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -55,8 +54,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
-    volumes:
-      - documents_data:/app/var/documents
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5242880}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     networks: [internal]
@@ -134,4 +132,3 @@ networks:
 volumes:
   postgres_data:
   redis_data:
-  documents_data:

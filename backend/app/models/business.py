@@ -163,9 +163,22 @@ class InvoiceItem(TenantRecord):
                       Index("ix_invoice_items_invoice", "organization_id", "invoice_id"),)
 
 
+# Every value financial_documents.document_type may hold: the Phase 5 document intelligence
+# types plus evidence attached to a payment-resolution dispute.
+DOCUMENT_TYPES = ("invoice", "purchase_order", "delivery_receipt", "credit_note",
+                  "payment_receipt", "bank_statement", "dispute_evidence", "other")
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+
+
 class FinancialDocument(TenantRecord):
+    """Uploaded supporting document: metadata only. The bytes live in durable shared storage
+    (app.integrations.storage; PostgreSQL `document_blobs` by default) under `storage_key`."""
     __tablename__ = "financial_documents"
     invoice_id: Mapped[UUID | None] = mapped_column(Uuid)
+    payment_id: Mapped[UUID | None] = mapped_column(Uuid)
+    dispute_id: Mapped[UUID | None] = mapped_column(Uuid)
+    document_type: Mapped[str] = mapped_column(String(30), default="other",
+                                               server_default="other")
     storage_key: Mapped[str] = mapped_column(String(500))
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
@@ -173,13 +186,26 @@ class FinancialDocument(TenantRecord):
     uploaded_by: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
     source: Mapped[str] = mapped_column(String(20), default="staff", server_default="staff")
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
-    # Phase 5: invoice, purchase_order, delivery_receipt, credit_note, payment_receipt, ...
-    document_type: Mapped[str | None] = mapped_column(String(30))
     __table_args__ = (UniqueConstraint("organization_id", "id"),
                       ForeignKeyConstraint(["organization_id", "invoice_id"],
                                            ["invoices.organization_id", "invoices.id"]),
+                      ForeignKeyConstraint(["organization_id", "payment_id"],
+                                           ["payments.organization_id", "payments.id"],
+                                           name="fk_financial_documents_org_payment"),
+                      ForeignKeyConstraint(["organization_id", "dispute_id"],
+                                           ["disputes.organization_id", "disputes.id"],
+                                           name="fk_financial_documents_org_dispute"),
                       CheckConstraint("source IN ('staff','customer')",
-                                      name="ck_financial_documents_source"),)
+                                      name="ck_financial_documents_source"),
+                      CheckConstraint("document_type IN ("
+                                      + ",".join(f"'{t}'" for t in DOCUMENT_TYPES) + ")",
+                                      name="ck_financial_documents_type"),
+                      Index("ix_financial_documents_org_invoice", "organization_id",
+                            "invoice_id"),
+                      Index("ix_financial_documents_org_payment", "organization_id",
+                            "payment_id"),
+                      Index("ix_financial_documents_org_dispute", "organization_id",
+                            "dispute_id"),)
 
 
 class PortalToken(TenantRecord):

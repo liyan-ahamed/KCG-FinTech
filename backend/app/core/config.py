@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -50,8 +50,10 @@ class Settings(BaseSettings):
         return key_id.get_secret_value(), secret.get_secret_value()
     # Phase 4: payment resolution, negotiation and reminders
     business_timezone: str = "Asia/Kolkata"
+    # Legacy only: read by scripts/import_legacy_documents.py. New uploads live in PostgreSQL.
     document_storage_dir: str = "var/documents"
-    max_upload_bytes: int = 10 * 1024 * 1024
+    # Per-file upload limit; values above 5 MB are capped at 5 MB.
+    max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
     reminder_upcoming_days: int = 3
     reminder_overdue_stages: list[int] = [1, 7, 14, 30]
     offer_expiry_warning_hours: int = 48
