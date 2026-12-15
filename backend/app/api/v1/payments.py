@@ -27,6 +27,7 @@ from app.schemas.payments import (
     PaymentLinkRequest,
     PaymentLinkResult,
     PaymentOut,
+    PaymentPage,
     ReceiptOut,
     SyncResult,
     WebhookEventOut,
@@ -152,7 +153,7 @@ def invoice_transactions(invoice_id: UUID, ctx: Member, db: Db) -> list[PaymentO
     return [payment_out(db, p) for p in payments]
 
 
-@router.get("/payments", response_model=dict)
+@router.get("/payments", response_model=PaymentPage)
 def list_payments(ctx: Member, db: Db, requires_review: bool | None = None,
                   status: str | None = None, before: datetime | None = None,
                   limit: int = Query(default=50, ge=1, le=200)) -> dict:

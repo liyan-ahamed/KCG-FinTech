@@ -96,6 +96,11 @@ class PaymentOut(BaseModel):
     currency: Literal["INR"] = "INR"
 
 
+class PaymentPage(BaseModel):
+    items: list[PaymentOut]
+    next_cursor: str | None
+
+
 class PortalPaymentOut(BaseModel):
     id: UUID
     amount_paise: int

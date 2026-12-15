@@ -7143,6 +7143,34 @@
         "title": "PaymentOut",
         "type": "object"
       },
+      "PaymentPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "PaymentPage",
+        "type": "object"
+      },
       "PaymentStatusOut": {
         "properties": {
           "invoice_id": {
@@ -21724,9 +21752,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response List Payments Api V1 Organizations  Org Id  Payments Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PaymentPage"
                 }
               }
             },
