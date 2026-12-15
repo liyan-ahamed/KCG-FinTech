@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from uuid import uuid4
 
@@ -26,17 +27,22 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
+    # Lets the browser read correlation headers for support and error reports.
+    expose_headers=["X-Request-ID", "X-Correlation-ID"],
 )
 app.include_router(router)
 app.include_router(v1_router)
 configure_telemetry(app=app)
+# Inbound correlation IDs are accepted only in this conservative form; anything else is replaced.
+_CORRELATION_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 @app.middleware("http")
 async def log_request(request: Request, call_next):
     start = time.monotonic()
     request_id = str(uuid4())
-    correlation_id = str(uuid4())
+    inbound = request.headers.get("X-Correlation-ID", "")
+    correlation_id = inbound if _CORRELATION_ID.match(inbound) else str(uuid4())
     try:
         response = await call_next(request)
     except Exception:
