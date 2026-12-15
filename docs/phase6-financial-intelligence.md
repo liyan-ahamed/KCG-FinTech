@@ -54,8 +54,8 @@ Every report accepts `?format=csv`. CSV files carry integer `*_paise` columns pl
   are attributed only when the organization tracks a single bank account. Otherwise only the
   snapshots are used, and a note in the response says so.
 - **Physical cash** is the latest cash count, plus cash-ledger entries after it, plus confirmed
-  cash payments after it that have no ledger entry of their own (ledger `source_type='payment'`,
-  `source_id=payment.id`). A cash deposit is a negative `cash_deposit` ledger entry, and the
+  cash payments after it that have no ledger entry of their own (any ledger row whose
+  `source_id` is the payment ID; Phase 5 writes these as `cash_payment`). A cash deposit is a negative `cash_deposit` ledger entry, and the
   money then reaches bank cash through the statement.
 - **Unsettled gateway funds** are confirmed Razorpay payments with
   `settlement_status='unsettled'`, net of refunds. Payments already matched to a bank
@@ -187,6 +187,16 @@ allocations, financing rows and audit logs are unchanged.
   JSON objects with the field names listed above.
 
 ## Notes for Phase 5 (reconciliation)
+
+Agreed with the Phase 5 session:
+
+- Phase 5's migration `c5e2a7b91f40` also revises `4c2d9e7a1b30`, so whichever branch merges
+  second must add a merge revision.
+- Unmatched bank lines are those with status `unmatched`, `recommended` or `partially_matched`.
+  Once Phase 5's `classification` column exists, only `customer_receipt` lines count. This is
+  detected automatically.
+- Cash ledger conventions are `cash_payment` (+), `cash_deposit` (−) and
+  `cash_payment_reversal` (−).
 
 Phase 6 only reads `bank_transactions` (`booked_at`, `amount_paise`, `status`), `cash_ledger`
 (`source_type`, `source_id`, `created_at`) and `reconciliation_decisions.payment_id`. Two

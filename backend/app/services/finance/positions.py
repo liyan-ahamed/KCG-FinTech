@@ -4,7 +4,8 @@ Rules that prevent double counting:
 - Bank cash = latest verified bank balance snapshot + imported bank transactions booked after
   it. Payments (bank, UPI, settled Razorpay) are never added: the statement already shows them.
 - Physical cash = latest cash count + cash ledger entries after it + confirmed cash payments
-  after it that have no ledger entry of their own (ledger source_type 'payment').
+  after it that have no ledger entry of their own (any ledger row whose source_id is the
+  payment id; Phase 5 writes these as source_type 'cash_payment').
   A cash deposit is recorded in the ledger as a negative 'cash_deposit' entry and arrives in
   bank cash through the statement, so it moves between positions rather than doubling.
 - Unsettled gateway funds = confirmed Razorpay payments not yet settled, net of refunds, and
@@ -123,8 +124,7 @@ def physical_cash(session: Session, organization_id: UUID, at: datetime) -> Posi
                        CashLedgerEntry.created_at > snapshot.as_of,
                        CashLedgerEntry.created_at <= at)).one()
             ledgered = select(CashLedgerEntry.source_id).where(
-                CashLedgerEntry.organization_id == organization_id,
-                CashLedgerEntry.source_type == "payment")
+                CashLedgerEntry.organization_id == organization_id)
             pay_sum, pay_count, pay_latest = session.execute(
                 select(func.coalesce(func.sum(Payment.amount_paise - Payment.refunded_paise), 0),
                        func.count(Payment.id), func.max(Payment.created_at))

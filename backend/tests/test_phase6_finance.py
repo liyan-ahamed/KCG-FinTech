@@ -70,7 +70,7 @@ def test_physical_cash_deduplicates_ledgered_cash_payments(session, world):
     cust = s.customer(session, org)
     inv = s.invoice(session, org, cust, 90_000, today)
     ledgered = s.pay(session, org, inv, 20_000, method="cash")
-    s.ledger(session, org, 20_000, source_type="payment", source_id=ledgered.id)
+    s.ledger(session, org, 20_000, source_type="cash_payment", source_id=ledgered.id)
     s.pay(session, org, inv, 5_000, method="cash")       # no ledger entry: counted once
     s.ledger(session, org, -10_000, source_type="cash_deposit")
     session.flush()

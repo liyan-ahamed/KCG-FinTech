@@ -24,6 +24,17 @@ from app.services.finance import positions
 from app.services.finance.money import rupees
 from app.services.finance.receivables import ageing, open_invoices
 
+# Bank lines still awaiting a reconciliation decision ('partially_matched' arrives in Phase 5).
+OPEN_BANK_STATUSES = ("unmatched", "recommended", "partially_matched")
+
+
+def _customer_receipts(statement):
+    """Phase 5 classifies bank lines; gateway settlements and cash deposits are not receipts."""
+    classification = getattr(BankTransaction, "classification", None)
+    if classification is None:
+        return statement
+    return statement.where(classification == "customer_receipt")
+
 
 def day_bounds(date_from: date, date_to: date) -> tuple[datetime, datetime]:
     return (datetime.combine(date_from, time.min, tzinfo=UTC),
@@ -120,13 +131,13 @@ def reconciliation(session: Session, organization_id: UUID, date_from: date,
                     .where(BankTransaction.organization_id == organization_id,
                            BankTransaction.booked_at >= low, BankTransaction.booked_at < high)
                     .group_by(BankTransaction.status))}
-    for status in ("unmatched", "recommended", "confirmed", "ignored"):
+    for status in (*OPEN_BANK_STATUSES, "confirmed", "ignored"):
         statuses.setdefault(status, {"count": 0, "amount_paise": 0})
-    unmatched_all = session.execute(
+    unmatched_all = session.execute(_customer_receipts(
         select(func.count(BankTransaction.id),
                func.coalesce(func.sum(BankTransaction.amount_paise), 0))
         .where(BankTransaction.organization_id == organization_id,
-               BankTransaction.status.in_(("unmatched", "recommended")))).one()
+               BankTransaction.status.in_(OPEN_BANK_STATUSES)))).one()
     decisions = dict(session.execute(
         select(ReconciliationDecision.action, func.count(ReconciliationDecision.id))
         .where(ReconciliationDecision.organization_id == organization_id,
@@ -155,9 +166,9 @@ def reconciliation(session: Session, organization_id: UUID, date_from: date,
 
 
 def unmatched_transactions(session: Session, organization_id: UUID, limit: int = 10) -> dict:
-    rows = list(session.scalars(select(BankTransaction).where(
+    rows = list(session.scalars(_customer_receipts(select(BankTransaction).where(
         BankTransaction.organization_id == organization_id,
-        BankTransaction.status.in_(("unmatched", "recommended")))
+        BankTransaction.status.in_(OPEN_BANK_STATUSES)))
         .order_by(BankTransaction.booked_at.desc(), BankTransaction.id)))
     return {"count": len(rows), "amount_paise": sum(r.amount_paise for r in rows),
             "credits_paise": sum(r.amount_paise for r in rows if r.amount_paise > 0),
