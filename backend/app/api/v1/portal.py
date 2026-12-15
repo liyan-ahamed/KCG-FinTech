@@ -15,7 +15,6 @@ from app.schemas.business import (
     Page,
     PortalInvoiceDetailResponse,
     PortalInvoiceResponse,
-    PortalPaymentEntry,
     PortalTokenCreate,
     PortalTokenIssued,
     PortalTokenResponse,
@@ -168,9 +167,3 @@ def portal_invoice(invoice_id: UUID, token: PortalAuth, db: DB):
     db.commit()
     return view
 
-
-@portal_router.get("/invoices/{invoice_id}/payments", response_model=list[PortalPaymentEntry])
-def portal_invoice_payments(invoice_id: UUID, token: PortalAuth, db: DB):
-    invoice = _portal_invoice(db, token, invoice_id)
-    db.commit()
-    return _portal_payments(db, invoice)

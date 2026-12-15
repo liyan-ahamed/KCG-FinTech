@@ -541,8 +541,7 @@ def test_portal_expiry_and_payment_history(client, owner, db):
                        json={}).json()
     portal = {"X-Portal-Token": body["token"]}
     history = client.get(f"{API}/portal/invoices/{invoice['id']}/payments", headers=portal).json()
-    assert history == [{"amount_paise": 40_000, "method": "upi",
-                        "paid_at": history[0]["paid_at"]}]
+    assert [(h["allocated_to_invoice_paise"], h["method"]) for h in history] == [(40_000, "upi")]
     view = client.get(f"{API}/portal/invoices/{invoice['id']}", headers=portal).json()
     assert view["payment_status"] == "partially_paid" and view["outstanding_paise"] == 210_000
     db.get(PortalToken, body["id"]).expires_at = datetime.now(UTC) - timedelta(seconds=1)

@@ -15,7 +15,6 @@ from app.schemas.business import (
     InvoiceDetailResponse,
     InvoiceItemCreate,
     InvoiceItemUpdate,
-    InvoicePaymentEntry,
     InvoiceResponse,
     InvoiceUpdate,
     InvoiceVoid,
@@ -277,10 +276,4 @@ def void_invoice(invoice_id: UUID, body: InvoiceVoid, ctx: Manager, db: DB):
     _audit(db, ctx, "invoice.voided", invoice, before)
     db.commit()
     return detail(db, invoice)
-
-
-@router.get("/{invoice_id}/payments", response_model=list[InvoicePaymentEntry])
-def invoice_payments(invoice_id: UUID, ctx: Reader, db: DB):
-    invoice = _load(db, ctx, invoice_id)
-    return svc.payment_history(db, ctx.organization_id, invoice.id)
 

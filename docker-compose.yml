@@ -41,6 +41,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       OTEL_ENABLED: ${OTEL_ENABLED:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      PAYMENT_LINK_CALLBACK_URL: ${PAYMENT_LINK_CALLBACK_URL:-}
       RAZORPAY_TEST_KEY_ID: ${RAZORPAY_TEST_KEY_ID:-}
       RAZORPAY_TEST_KEY_SECRET: ${RAZORPAY_TEST_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
@@ -73,6 +76,18 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
+  beat:
+    # Exactly one scheduler: periodically dispatches and recovers PostgreSQL outbox events.
+    build: ./backend
+    command: ["celery", "-A", "app.worker:celery_app", "beat", "--loglevel=INFO",
+              "--schedule=/tmp/celerybeat-schedule"]
+    environment: *backend_env
+    networks: [internal]
+    depends_on:
+      redis:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   frontend:
     build:
       context: ./frontend

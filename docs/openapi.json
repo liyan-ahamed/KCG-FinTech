@@ -1,6 +1,46 @@
 {
   "components": {
     "schemas": {
+      "AllocationOut": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "reversed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "amount_paise",
+          "status",
+          "created_at"
+        ],
+        "title": "AllocationOut",
+        "type": "object"
+      },
       "AuditLogResponse": {
         "properties": {
           "action": {
@@ -87,6 +127,68 @@
           "after"
         ],
         "title": "AuditLogResponse",
+        "type": "object"
+      },
+      "BalanceOut": {
+        "properties": {
+          "allocated_paise": {
+            "title": "Allocated Paise",
+            "type": "integer"
+          },
+          "approved_adjustments_paise": {
+            "title": "Approved Adjustments Paise",
+            "type": "integer"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "outstanding_paise": {
+            "title": "Outstanding Paise",
+            "type": "integer"
+          },
+          "payment_status": {
+            "enum": [
+              "draft",
+              "void",
+              "unpaid",
+              "partially_paid",
+              "paid"
+            ],
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total_paise": {
+            "title": "Total Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "invoice_number",
+          "status",
+          "total_paise",
+          "approved_adjustments_paise",
+          "allocated_paise",
+          "outstanding_paise",
+          "payment_status"
+        ],
+        "title": "BalanceOut",
         "type": "object"
       },
       "CustomerCreate": {
@@ -1923,6 +2025,442 @@
         "title": "PartyUpdate",
         "type": "object"
       },
+      "PaymentLinkOut": {
+        "properties": {
+          "accept_partial": {
+            "title": "Accept Partial",
+            "type": "boolean"
+          },
+          "amount_paid_paise": {
+            "title": "Amount Paid Paise",
+            "type": "integer"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "expire_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "provider_link_id": {
+            "title": "Provider Link Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "partially_paid",
+              "paid",
+              "cancel_pending",
+              "cancelled",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Reason"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "provider_link_id",
+          "url",
+          "status",
+          "amount_paise",
+          "amount_paid_paise",
+          "accept_partial",
+          "expire_by",
+          "status_reason",
+          "created_at"
+        ],
+        "title": "PaymentLinkOut",
+        "type": "object"
+      },
+      "PaymentLinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accept_partial": {
+            "default": true,
+            "title": "Accept Partial",
+            "type": "boolean"
+          }
+        },
+        "title": "PaymentLinkRequest",
+        "type": "object"
+      },
+      "PaymentLinkResult": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "link": {
+            "$ref": "#/components/schemas/PaymentLinkOut"
+          }
+        },
+        "required": [
+          "link",
+          "created"
+        ],
+        "title": "PaymentLinkResult",
+        "type": "object"
+      },
+      "PaymentOptionsOut": {
+        "properties": {
+          "active_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortalPaymentLinkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "full_payment_paise": {
+            "title": "Full Payment Paise",
+            "type": "integer"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "minimum_partial_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Partial Paise"
+          },
+          "note": {
+            "default": "Payment confirmation is taken only from verified Razorpay events, never from the browser redirect.",
+            "title": "Note",
+            "type": "string"
+          },
+          "outstanding_paise": {
+            "title": "Outstanding Paise",
+            "type": "integer"
+          },
+          "partial_payments_allowed": {
+            "title": "Partial Payments Allowed",
+            "type": "boolean"
+          },
+          "payable": {
+            "title": "Payable",
+            "type": "boolean"
+          },
+          "provider": {
+            "const": "razorpay",
+            "default": "razorpay",
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "outstanding_paise",
+          "payable",
+          "reason",
+          "full_payment_paise",
+          "partial_payments_allowed",
+          "minimum_partial_paise",
+          "active_link"
+        ],
+        "title": "PaymentOptionsOut",
+        "type": "object"
+      },
+      "PaymentOut": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationOut"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "counts_as_bank_cash": {
+            "title": "Counts As Bank Cash",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "method_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Detail"
+          },
+          "payment_link_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Link Id"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "provider_payment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Payment Id"
+          },
+          "refunded_paise": {
+            "title": "Refunded Paise",
+            "type": "integer"
+          },
+          "requires_review": {
+            "title": "Requires Review",
+            "type": "boolean"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "settlement_status": {
+            "enum": [
+              "not_applicable",
+              "unsettled",
+              "settled"
+            ],
+            "title": "Settlement Status",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "confirmed",
+              "failed",
+              "refunded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unapplied_paise": {
+            "title": "Unapplied Paise",
+            "type": "integer"
+          },
+          "verification_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Source"
+          }
+        },
+        "required": [
+          "id",
+          "customer_id",
+          "amount_paise",
+          "refunded_paise",
+          "unapplied_paise",
+          "status",
+          "method",
+          "method_detail",
+          "provider",
+          "provider_payment_id",
+          "payment_link_id",
+          "captured_at",
+          "verification_source",
+          "settlement_status",
+          "counts_as_bank_cash",
+          "requires_review",
+          "review_reason",
+          "allocations",
+          "created_at"
+        ],
+        "title": "PaymentOut",
+        "type": "object"
+      },
+      "PaymentStatusOut": {
+        "properties": {
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "last_verified_payment_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Verified Payment At"
+          },
+          "note": {
+            "default": "Only payments verified from Razorpay events are shown; a redirect or on-screen success message is not proof of payment.",
+            "title": "Note",
+            "type": "string"
+          },
+          "outstanding_paise": {
+            "title": "Outstanding Paise",
+            "type": "integer"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "payment_status",
+          "outstanding_paise",
+          "last_verified_payment_at"
+        ],
+        "title": "PaymentStatusOut",
+        "type": "object"
+      },
       "PortalInvoiceDetailResponse": {
         "properties": {
           "currency": {
@@ -2234,6 +2772,165 @@
         "title": "PortalPaymentEntry",
         "type": "object"
       },
+      "PortalPaymentLinkOut": {
+        "properties": {
+          "accept_partial": {
+            "title": "Accept Partial",
+            "type": "boolean"
+          },
+          "amount_paid_paise": {
+            "title": "Amount Paid Paise",
+            "type": "integer"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "expire_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire By"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "partially_paid",
+              "paid",
+              "cancel_pending",
+              "cancelled",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "status",
+          "amount_paise",
+          "amount_paid_paise",
+          "accept_partial",
+          "expire_by"
+        ],
+        "title": "PortalPaymentLinkOut",
+        "type": "object"
+      },
+      "PortalPaymentOut": {
+        "properties": {
+          "allocated_to_invoice_paise": {
+            "title": "Allocated To Invoice Paise",
+            "type": "integer"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "method_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Detail"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "refunded_paise": {
+            "title": "Refunded Paise",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "refunded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Reference"
+          }
+        },
+        "required": [
+          "id",
+          "amount_paise",
+          "allocated_to_invoice_paise",
+          "refunded_paise",
+          "status",
+          "method",
+          "method_detail",
+          "transaction_reference",
+          "captured_at",
+          "receipt_id"
+        ],
+        "title": "PortalPaymentOut",
+        "type": "object"
+      },
       "PortalTokenCreate": {
         "properties": {
           "expires_at": {
@@ -2444,6 +3141,43 @@
         "title": "PortalTokenResponse",
         "type": "object"
       },
+      "ReceiptOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "receipt_number": {
+            "title": "Receipt Number",
+            "type": "string"
+          },
+          "snapshot": {
+            "additionalProperties": true,
+            "title": "Snapshot",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "payment_id",
+          "receipt_number",
+          "snapshot",
+          "created_at"
+        ],
+        "title": "ReceiptOut",
+        "type": "object"
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -2648,6 +3382,37 @@
         "title": "SupplierResponse",
         "type": "object"
       },
+      "SyncResult": {
+        "properties": {
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "boolean"
+          },
+          "processing": {
+            "title": "Processing",
+            "type": "string"
+          },
+          "webhook_event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Event Id"
+          }
+        },
+        "required": [
+          "webhook_event_id",
+          "duplicate",
+          "processing"
+        ],
+        "title": "SyncResult",
+        "type": "object"
+      },
       "TokenPair": {
         "properties": {
           "access_token": {
@@ -2781,6 +3546,90 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WebhookEventOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "event_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Type"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "processed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_event_id": {
+            "title": "Provider Event Id",
+            "type": "string"
+          },
+          "provider_payment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Payment Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "provider_event_id",
+          "event_type",
+          "provider_payment_id",
+          "status",
+          "error",
+          "processed_at",
+          "created_at"
+        ],
+        "title": "WebhookEventOut",
         "type": "object"
       }
     },
@@ -4297,6 +5146,64 @@
         ]
       }
     },
+    "/api/v1/organizations/{org_id}/invoices/{invoice_id}/balance": {
+      "get": {
+        "operationId": "get_invoice_balance_api_v1_organizations__org_id__invoices__invoice_id__balance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Invoice Balance",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
     "/api/v1/organizations/{org_id}/invoices/{invoice_id}/issue": {
       "post": {
         "operationId": "issue_invoice_api_v1_organizations__org_id__invoices__invoice_id__issue_post",
@@ -4567,9 +5474,85 @@
         ]
       }
     },
-    "/api/v1/organizations/{org_id}/invoices/{invoice_id}/payments": {
+    "/api/v1/organizations/{org_id}/invoices/{invoice_id}/payment-link": {
+      "post": {
+        "description": "Create, or return the matching active, link for the verified outstanding balance.",
+        "operationId": "create_payment_link_api_v1_organizations__org_id__invoices__invoice_id__payment_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PaymentLinkRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Payment Link",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/invoices/{invoice_id}/payment-links": {
       "get": {
-        "operationId": "invoice_payments_api_v1_organizations__org_id__invoices__invoice_id__payments_get",
+        "operationId": "list_payment_links_api_v1_organizations__org_id__invoices__invoice_id__payment_links_get",
         "parameters": [
           {
             "in": "path",
@@ -4598,9 +5581,9 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/InvoicePaymentEntry"
+                    "$ref": "#/components/schemas/PaymentLinkOut"
                   },
-                  "title": "Response Invoice Payments Api V1 Organizations  Org Id  Invoices  Invoice Id  Payments Get",
+                  "title": "Response List Payment Links Api V1 Organizations  Org Id  Invoices  Invoice Id  Payment Links Get",
                   "type": "array"
                 }
               }
@@ -4623,9 +5606,72 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Invoice Payments",
+        "summary": "List Payment Links",
         "tags": [
-          "invoices"
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/invoices/{invoice_id}/payments": {
+      "get": {
+        "description": "Transaction history: payments allocated to the invoice or made through its links.",
+        "operationId": "invoice_transactions_api_v1_organizations__org_id__invoices__invoice_id__payments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentOut"
+                  },
+                  "title": "Response Invoice Transactions Api V1 Organizations  Org Id  Invoices  Invoice Id  Payments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Invoice Transactions",
+        "tags": [
+          "payments"
         ]
       }
     },
@@ -4995,6 +6041,475 @@
         "summary": "Update Membership",
         "tags": [
           "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payment-links/{link_id}": {
+      "get": {
+        "operationId": "get_payment_link_api_v1_organizations__org_id__payment_links__link_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Link Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Payment Link",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payment-links/{link_id}/cancel": {
+      "post": {
+        "operationId": "cancel_payment_link_api_v1_organizations__org_id__payment_links__link_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Link Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Payment Link",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payment-links/{link_id}/sync": {
+      "post": {
+        "description": "Fallback when webhooks cannot be delivered: pull link state from the Razorpay API.",
+        "operationId": "sync_payment_link_api_v1_organizations__org_id__payment_links__link_id__sync_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Link Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_inline",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Process Inline",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync Payment Link",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payments": {
+      "get": {
+        "operationId": "list_payments_api_v1_organizations__org_id__payments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requires_review",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requires Review"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Payments Api V1 Organizations  Org Id  Payments Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Payments",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payments/{payment_id}": {
+      "get": {
+        "operationId": "get_payment_api_v1_organizations__org_id__payments__payment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Payment",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/payments/{payment_id}/receipt": {
+      "get": {
+        "operationId": "get_payment_receipt_api_v1_organizations__org_id__payments__payment_id__receipt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Payment Receipt",
+        "tags": [
+          "payments"
+        ]
+      },
+      "post": {
+        "description": "Idempotent: returns the existing receipt when one was already generated.",
+        "operationId": "generate_payment_receipt_api_v1_organizations__org_id__payments__payment_id__receipt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate Payment Receipt",
+        "tags": [
+          "payments"
         ]
       }
     },
@@ -5704,6 +7219,145 @@
         ]
       }
     },
+    "/api/v1/organizations/{org_id}/webhook-events": {
+      "get": {
+        "operationId": "list_webhook_events_api_v1_organizations__org_id__webhook_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEventOut"
+                  },
+                  "title": "Response List Webhook Events Api V1 Organizations  Org Id  Webhook Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Webhook Events",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/webhook-events/{event_id}/replay": {
+      "post": {
+        "description": "Audited replay of a failed/needs-review event that was routed to this organization.",
+        "operationId": "replay_webhook_event_api_v1_organizations__org_id__webhook_events__event_id__replay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEventOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replay Webhook Event",
+        "tags": [
+          "payments"
+        ]
+      }
+    },
     "/api/v1/portal/invoices": {
       "get": {
         "operationId": "portal_invoices_api_v1_portal_invoices_get",
@@ -5812,9 +7466,265 @@
         ]
       }
     },
+    "/api/v1/portal/invoices/{invoice_id}/balance": {
+      "get": {
+        "operationId": "portal_balance_api_v1_portal_invoices__invoice_id__balance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Balance",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{invoice_id}/payment-link": {
+      "post": {
+        "description": "Generate or reuse the authorized link. Amount is the verified outstanding balance;\npartial payments are chosen on the Razorpay page and booked from verified events.",
+        "operationId": "portal_payment_link_api_v1_portal_invoices__invoice_id__payment_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PaymentLinkRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalPaymentLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Payment Link",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{invoice_id}/payment-options": {
+      "get": {
+        "operationId": "payment_options_api_v1_portal_invoices__invoice_id__payment_options_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Payment Options",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{invoice_id}/payment-status": {
+      "get": {
+        "description": "Poll after returning from Razorpay. Reports only server-verified state.",
+        "operationId": "portal_payment_status_api_v1_portal_invoices__invoice_id__payment_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Payment Status",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
     "/api/v1/portal/invoices/{invoice_id}/payments": {
       "get": {
-        "operationId": "portal_invoice_payments_api_v1_portal_invoices__invoice_id__payments_get",
+        "description": "Verified payments only: confirmed or refunded payments recorded by the backend.",
+        "operationId": "portal_payments_api_v1_portal_invoices__invoice_id__payments_get",
         "parameters": [
           {
             "in": "path",
@@ -5849,9 +7759,9 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PortalPaymentEntry"
+                    "$ref": "#/components/schemas/PortalPaymentOut"
                   },
-                  "title": "Response Portal Invoice Payments Api V1 Portal Invoices  Invoice Id  Payments Get",
+                  "title": "Response Portal Payments Api V1 Portal Invoices  Invoice Id  Payments Get",
                   "type": "array"
                 }
               }
@@ -5869,9 +7779,199 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Portal Invoice Payments",
+        "summary": "Portal Payments",
         "tags": [
-          "portal"
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{invoice_id}/receipts": {
+      "get": {
+        "operationId": "portal_receipts_api_v1_portal_invoices__invoice_id__receipts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptOut"
+                  },
+                  "title": "Response Portal Receipts Api V1 Portal Invoices  Invoice Id  Receipts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Receipts",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/portal/invoices/{invoice_id}/receipts/{receipt_id}": {
+      "get": {
+        "operationId": "portal_receipt_api_v1_portal_invoices__invoice_id__receipts__receipt_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invoice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-portal-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portal Receipt",
+        "tags": [
+          "portal payments"
+        ]
+      }
+    },
+    "/api/v1/webhooks/razorpay": {
+      "post": {
+        "operationId": "razorpay_webhook_api_v1_webhooks_razorpay_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-razorpay-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Razorpay-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-razorpay-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Razorpay-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Razorpay Webhook",
+        "tags": [
+          "webhooks"
         ]
       }
     },

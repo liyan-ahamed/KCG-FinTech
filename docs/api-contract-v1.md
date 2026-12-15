@@ -2,6 +2,38 @@
 
 **Phase 2 status:** authentication, organizations and memberships, customers, suppliers, invoices, the customer portal and audit-log reads are implemented; see [Implemented in Phase 2](#implemented-in-phase-2) and the generated [OpenAPI specification](openapi.json) (also served live at `/docs` and `/openapi.json`). Every other route in the table below is still **planned** and returns 404 until its workflow ships; the frontend must not treat it as a successful mock.
 
+## Phase 3 — implemented payment routes
+
+Staff routes use `Authorization: Bearer <access_token>`; membership in `{org_id}` is checked in PostgreSQL (non-members get 404). Portal routes use the `X-Portal-Token` header (never a URL parameter): an invoice-scoped token sees only its invoice, a customer-scoped token sees that customer's issued receivable invoices. No request accepts a payment amount: links are always for the verified outstanding balance. Details: [payments-razorpay.md](payments-razorpay.md).
+
+| Method and path | Request | Response | Access |
+|---|---|---|---|
+| `POST /organizations/{org_id}/invoices/{id}/payment-link` | `{accept_partial?: bool}` | `{link:{id,invoice_id,provider_link_id,url,status,amount_paise,amount_paid_paise,accept_partial,expire_by,status_reason,created_at,currency},created}` — repeat calls return the same active link | Write (not auditor) |
+| `GET /organizations/{org_id}/invoices/{id}/payment-links` | none | link list, newest first | Member |
+| `GET /organizations/{org_id}/payment-links/{link_id}` | none | link | Member |
+| `POST /organizations/{org_id}/payment-links/{link_id}/cancel` | none | link (`cancel_pending`; Razorpay cancellation via outbox); 409 if not active | Write (not auditor) |
+| `POST /organizations/{org_id}/payment-links/{link_id}/sync?process_inline=bool` | none | `{webhook_event_id,duplicate,processing}` — pulls state from Razorpay API | Owner/admin/accountant |
+| `GET /organizations/{org_id}/invoices/{id}/balance` | none | `{invoice_id,invoice_number,status,total_paise,approved_adjustments_paise,allocated_paise,outstanding_paise,payment_status,currency}`; `payment_status` ∈ draft, void, unpaid, partially_paid, paid | Member |
+| `GET /organizations/{org_id}/invoices/{id}/payments` | none | transaction history: Payment list | Member |
+| `GET /organizations/{org_id}/payments` | `requires_review?`, `status?`, `before?`, `limit?` | `{items:[Payment],next_cursor}` | Member |
+| `GET /organizations/{org_id}/payments/{id}` | none | Payment: `{id,amount_paise,refunded_paise,unapplied_paise,status,method,method_detail,provider_payment_id,payment_link_id,captured_at,verification_source,settlement_status,counts_as_bank_cash,requires_review,review_reason,allocations:[…]}` | Member |
+| `GET`/`POST /organizations/{org_id}/payments/{id}/receipt` | none | `{id,payment_id,receipt_number,snapshot,created_at}`; POST is idempotent | Member / owner/admin/accountant |
+| `GET /organizations/{org_id}/webhook-events` | `status?` | events routed to the org | Owner/admin |
+| `POST /organizations/{org_id}/webhook-events/{id}/replay` | none | event; only failed or needs-review events | Owner/admin |
+| `GET /portal/invoices/{id}/balance` | none | balance | Portal token |
+| `GET /portal/invoices/{id}/payment-options` | none | `{outstanding_paise,payable,reason,full_payment_paise,partial_payments_allowed,minimum_partial_paise,active_link,note}` | Portal token |
+| `POST /portal/invoices/{id}/payment-link` | `{accept_partial?}` | `{url,status,amount_paise,amount_paid_paise,accept_partial,expire_by}` | Portal token |
+| `GET /portal/invoices/{id}/payments` | none | verified payments only: `{id,amount_paise,allocated_to_invoice_paise,refunded_paise,status,method,method_detail,transaction_reference,captured_at,receipt_id}` | Portal token |
+| `GET /portal/invoices/{id}/payment-status` | none | `{payment_status,outstanding_paise,last_verified_payment_at,note}`; poll after the Razorpay redirect, whose query parameters are ignored | Portal token |
+| `GET /portal/invoices/{id}/receipts`, `GET /portal/invoices/{id}/receipts/{receipt_id}` | none | receipts for the invoice | Portal token |
+| `POST /webhooks/razorpay` | raw signed body, `X-Razorpay-Signature`, `X-Razorpay-Event-Id` | 204 (also for duplicates); 401 bad signature; 400 bad JSON; 503 secret not configured | Public, verified signature |
+
+Portal links come from the Phase 2 portal-token routes (`POST /organizations/{org_id}/invoices/{id}/portal-tokens` or `/customers/{id}/portal-tokens`). Payment links are only created for issued receivable invoices.
+
+Errors: 409 invoice not issued, not receivable, already paid or below 100 paise; 502 Razorpay rejected/unavailable; 503 Razorpay not configured.
+
+## Full planned contract
+
 Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR paise**, with `currency: "INR"` where supplied. IDs are UUID strings; times are ISO 8601 UTC and dates are `YYYY-MM-DD`. Errors use `{ "detail": "reason" }`; validation errors use FastAPI's 422 `detail` list. Paginated lists use `{ "items": [...], "next_cursor": null }`. `Authorization: Bearer <access_token>` is required unless marked public or portal. The token's user must have an active membership in the `organization_id` in the path. A route must enforce that membership in the database; JWT roles alone are insufficient. Owner/admin manage staff and approvals; accountant confirms financial records; staff can draft and view. All writes require audit entries.
 
 | Area | Method and path | Request JSON or parameters | Response JSON shape | Access |
@@ -29,8 +61,7 @@ Base URL: `/api/v1`. JSON uses `snake_case`. Monetary values are **integer INR p
 | Payments | `GET/POST /organizations/{org_id}/payments` | filters / `{customer_id,amount_paise,method,external_reference}` | list / Payment | Member / staff+ |
 | Payments | `POST /organizations/{org_id}/payments/{id}/approve` | `{}` | confirmed Payment | Accountant; cash requires explicit approval |
 | Payments | `POST /organizations/{org_id}/payments/{id}/allocations` | `{invoice_id,amount_paise,currency:"INR"}` | Allocation | Accountant |
-| Payments | `POST /organizations/{org_id}/invoices/{id}/payment-link` | `{}` | `{id,url,status}` | Staff+ |
-| Payments | `POST /webhooks/razorpay` | raw signed Razorpay payload | 204; duplicates safely acknowledged | Public, verified signature |
+| Payments | Payment links, webhooks, receipts | see Phase 3 section | implemented | — |
 | Portal | `POST /organizations/{org_id}/customers/{id}/portal-tokens` | `{expires_at}` | one-time portal URL | Staff+ |
 | Portal | `GET /portal/invoices` | none | visible invoice list | Portal token |
 | Portal | `GET /portal/invoices/{id}` | none | invoice and balance | Portal token |
@@ -110,12 +141,11 @@ Roles (stored value = business role): `owner` = business owner, `admin` = financ
 | `PATCH/DELETE /organizations/{org_id}/invoices/{id}/items/{item_id}` | Write | Draft only; returns the recalculated invoice |
 | `POST /organizations/{org_id}/invoices/{id}/issue` | Write | Requires ≥1 item and total > 0; sets `issue_date` (if empty) and `issued_at` |
 | `POST /organizations/{org_id}/invoices/{id}/void` | Manage | `{reason}`; cancellation. 409 while active payment allocations exist |
-| `GET /organizations/{org_id}/invoices/{id}/payments` | Read | Allocation-based payment history |
 | `POST /organizations/{org_id}/invoices/{id}/portal-tokens` | Write | Invoice-scoped portal link; issued receivable invoices only |
 | `POST /organizations/{org_id}/customers/{id}/portal-tokens` | Write | Customer-scoped portal link (all of the customer's issued invoices) |
 | `GET /organizations/{org_id}/portal-tokens` | Read | Filters `customer_id`, `invoice_id`, `active`; never returns token values |
 | `POST /organizations/{org_id}/portal-tokens/{id}/revoke` | Write | Idempotent |
-| `GET /portal/invoices`, `GET /portal/invoices/{id}`, `GET /portal/invoices/{id}/payments` | Portal token | `X-Portal-Token` header |
+| `GET /portal/invoices`, `GET /portal/invoices/{id}` | Portal token | `X-Portal-Token` header. Payment history, balance and receipts are the Phase 3 portal routes |
 
 ### Invoice amounts and statuses
 

@@ -1,16 +1,18 @@
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException, Path, status
+from fastapi import Depends, Header, HTTPException, Path, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.portal_tokens import hash_portal_token
 from app.core.security import decode_token
 from app.db.session import get_db
-from app.models import Membership, User
+from app.models import Invoice, Membership, PortalToken, User
 
 bearer = HTTPBearer(auto_error=False)
 DB = Annotated[Session, Depends(get_db)]
@@ -60,6 +62,10 @@ class OrgContext:
     def role(self) -> str:
         return self.membership.role
 
+    @property
+    def user_id(self) -> UUID:
+        return self.user.id
+
 
 def org_member(*roles: str):
     """Verify active membership of the path organization in the database, then the role.
@@ -77,3 +83,37 @@ def org_member(*roles: str):
             raise HTTPException(status_code=403, detail="Insufficient role for this action")
         return OrgContext(user=user, membership=membership, organization_id=org_id)
     return resolve
+
+
+@dataclass(frozen=True)
+class PortalContext:
+    organization_id: UUID
+    customer_id: UUID
+    invoice_id: UUID
+    token_id: UUID
+
+
+def portal_access(invoice_id: Annotated[UUID, Path()], db: DB,
+                  x_portal_token: Annotated[str | None, Header()] = None) -> PortalContext:
+    """Portal token in the X-Portal-Token header (never in URLs).
+
+    Invoice-scoped tokens reach only their invoice; customer-scoped tokens reach that
+    customer's non-draft receivable invoices.
+    """
+    if not x_portal_token or len(x_portal_token) > 200:
+        raise HTTPException(status_code=401, detail="Invalid or expired portal link")
+    token = db.scalar(select(PortalToken)
+                      .where(PortalToken.token_hash == hash_portal_token(x_portal_token)))
+    now = datetime.now(UTC)
+    if token is None or token.revoked_at is not None or token.expires_at <= now:
+        raise HTTPException(status_code=401, detail="Invalid or expired portal link")
+    if token.invoice_id is not None and token.invoice_id != invoice_id:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    invoice = db.scalar(select(Invoice).where(Invoice.organization_id == token.organization_id,
+                                              Invoice.id == invoice_id,
+                                              Invoice.customer_id == token.customer_id,
+                                              Invoice.kind == "receivable"))
+    if invoice is None or invoice.status == "draft":
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return PortalContext(organization_id=token.organization_id, customer_id=token.customer_id,
+                         invoice_id=invoice_id, token_id=token.id)

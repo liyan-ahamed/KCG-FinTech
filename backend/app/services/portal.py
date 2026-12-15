@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import generate_opaque_token, hash_token
+from app.core.portal_tokens import generate_portal_token, hash_portal_token
 from app.models import Invoice, PortalToken
 
 DEFAULT_TTL = timedelta(days=14)
@@ -38,9 +38,9 @@ def resolve_expiry(expires_at: datetime | None) -> datetime:
 
 def issue(session: Session, organization_id: UUID, customer_id: UUID, invoice_id: UUID | None,
           expires_at: datetime | None, created_by: UUID) -> tuple[PortalToken, str, str]:
-    raw = generate_opaque_token()
+    raw = generate_portal_token()
     token = PortalToken(organization_id=organization_id, customer_id=customer_id,
-                        invoice_id=invoice_id, token_hash=hash_token(raw),
+                        invoice_id=invoice_id, token_hash=hash_portal_token(raw),
                         expires_at=resolve_expiry(expires_at), created_by=created_by)
     session.add(token)
     session.flush()
@@ -52,7 +52,7 @@ def issue(session: Session, organization_id: UUID, customer_id: UUID, invoice_id
 def authenticate(session: Session, raw: str) -> PortalToken:
     if not raw or len(raw) > 200:
         raise PortalError
-    token = session.scalar(select(PortalToken).where(PortalToken.token_hash == hash_token(raw)))
+    token = session.scalar(select(PortalToken).where(PortalToken.token_hash == hash_portal_token(raw)))
     now = datetime.now(UTC)
     if token is None or token.revoked_at is not None or token.expires_at <= now:
         raise PortalError

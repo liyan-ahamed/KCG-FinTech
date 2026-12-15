@@ -3,7 +3,7 @@
 - `frontend/src/app/` — Next.js App Router status page and layout.
 - `backend/app/api/` — HTTP routes; `core/` — application settings; `db/` — engine and declarative metadata.
 - `backend/app/models/`, `schemas/`, `services/`, `repositories/` — reserved for future modular monolith features.
-- `backend/app/integrations/razorpay/` — reserved for future integration, with no payment implementation.
+- `backend/app/integrations/razorpay/` — Test Mode REST client and webhook signature verification.
 - `backend/alembic/` — migration environment and revisions; `tests/` — backend tests.
 - `.env.example` files describe configuration; local `.env` files are ignored.
 - `docker-compose.yml`, per-service Dockerfiles and `.dockerignore` files define a development container topology.
@@ -17,3 +17,10 @@
 - `backend/app/schemas/business.py` contains Pydantic request and response contracts; `backend/app/services/allocations.py` contains locked financial allocation and adjustment operations.
 - `backend/app/integrations/matching.py` is the ML recommendation interface. `backend/scripts/seed_demo.py` is an optional fictional seed. `backend/scripts/phase1_migration.py` verifies the isolated test database.
 - `docs/api-contract-v1.md` is the frontend endpoint contract. No Phase 1 business endpoints are registered yet.
+
+## Phase 3 payment additions
+
+- `backend/app/api/v1/` — staff payment routes, customer portal payment routes and `POST /api/v1/webhooks/razorpay`.
+- `backend/app/services/` — `payment_links.py`, `webhooks.py`, `outbox.py`, `payment_processing.py`, `receipts.py`, `balances.py`, `audit.py`. `backend/app/tasks.py` holds the Celery outbox tasks.
+- Revision `8d8c73136099` adds link, payment, outbox and webhook columns plus `payment_refunds` and `payment_receipts`.
+- `backend/scripts/` — `razorpay_check.py`, `razorpay_live_test.py`, `send_signed_webhook.py` (simulated events), `outbox_admin.py`. Signed fixture templates are in `backend/tests/fixtures/razorpay/`.

@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
@@ -23,16 +23,26 @@ def get_engine() -> Engine:
     return engine
 
 
-def check_database() -> None:
-    with get_engine().connect() as connection:
-        connection.execute(text("SELECT 1"))
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_engine(), expire_on_commit=False)
+
+
+def new_session() -> Session:
+    return get_session_factory()()
 
 
 def get_db() -> Iterator[Session]:
     """Request-scoped session. Routes commit explicitly; anything uncommitted is rolled back."""
-    session = Session(get_engine(), expire_on_commit=False)
+    session = new_session()
     try:
         yield session
     finally:
         session.rollback()
         session.close()
+
+
+def check_database() -> None:
+    with get_engine().connect() as connection:
+        connection.execute(text("SELECT 1"))
+

@@ -8,8 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from app.api.health import router
-from app.api.v1 import auth, invoices, organizations, portal
-from app.api.v1.parties import customers_router, suppliers_router
+from app.api.v1 import router as v1_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.telemetry import configure_telemetry
@@ -23,13 +22,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allowed_origins or [settings.frontend_url],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 app.include_router(router)
-for api_router in (auth.router, organizations.router, customers_router, suppliers_router,
-                   invoices.router, portal.admin_router, portal.portal_router):
-    app.include_router(api_router, prefix="/api/v1")
+app.include_router(v1_router)
 configure_telemetry(app=app)
 
 

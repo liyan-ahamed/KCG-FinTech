@@ -34,3 +34,11 @@ def record(session: Session, *, action: str, entity_type: str, entity_id: UUID,
                      entity_type=entity_type, entity_id=entity_id, before=before, after=after)
     session.add(entry)
     return entry
+
+
+def audit(session: Session, organization_id: UUID, action: str, entity_type: str,
+          entity_id: UUID, *, actor_id: UUID | None = None, before: dict | None = None,
+          after: dict | None = None) -> AuditLog:
+    """Positional form used by payment services. actor_id None means the system."""
+    return record(session, action=action, entity_type=entity_type, entity_id=entity_id,
+                  organization_id=organization_id, actor_id=actor_id, before=before, after=after)
